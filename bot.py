@@ -51,8 +51,8 @@ MODE = os.getenv("MODE", "daily")
 DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
 LONG_POST = os.getenv("LONG_POST", "1") == "1"
 FLASH_WINDOW_HOURS = int(os.getenv("FLASH_WINDOW_HOURS", "5"))
-FLASH_ITEMS = 4 if LONG_POST else 3
-FLASH_CHARS = 170 if LONG_POST else 75      # Premium yoksa tek tweet 280 karakter
+FLASH_ITEMS = 4
+FLASH_CHARS = 170   # Premium yoksa sığmayan maddeler alt tweet (flood) olur
 DAILY_ITEMS = {"Gündem": 5, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
 MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 TWEET_LIMIT = 280
@@ -154,15 +154,27 @@ def x_len(text):
 
 
 def build_flash(lines):
-    head = f"⚡ Ne haber? | {NOW:%H:%M} itibarıyla öne çıkanlar\n"
-    body = head
-    sep = "\n\n" if LONG_POST else "\n"
+    head = f"⚡ Ne haber? | {NOW:%H:%M} itibarıyla öne çıkanlar"
+    foot = "\n\n🔔 Bildirimleri açın"
+    if LONG_POST:  # Premium: tek gönderi
+        return [head + "".join(f"\n\n🔸 {l}" for l in lines) + foot]
+
+    # Premium yoksa: sığanlar ilk tweette, kalanlar alt tweetlerde (flood)
+    tweets, cur = [], head
     for line in lines:
-        cand = f"{body}{sep}🔸 {line}"
-        if not LONG_POST and x_len(cand) > TWEET_LIMIT - 30:
-            break
-        body = cand
-    return body + "\n\n🔔 Bildirimleri açın"
+        cand = f"{cur}\n\n🔸 {line}"
+        if x_len(cand) > TWEET_LIMIT and cur != head:
+            tweets.append(cur)
+            cur = f"🔸 {line}"
+        else:
+            cur = cand
+    if x_len(cur + foot) <= TWEET_LIMIT:
+        tweets.append(cur + foot)
+    else:
+        tweets += [cur, foot.strip()]
+    if len(tweets) > 1:
+        tweets[0] += " 🧵"
+    return tweets
 
 
 def build_daily(summary):
@@ -289,7 +301,7 @@ def main():
         if not flat:
             sys.exit("Haber bulunamadı.")
         res = summarize_flash(flat)
-        tweets = [build_flash(res["maddeler"])]
+        tweets = build_flash(res["maddeler"])
         if res.get("manset"):
             images.append(headline_card(res["manset"], 0, (1200, 675)))   # tek görsel: yatay
     else:
