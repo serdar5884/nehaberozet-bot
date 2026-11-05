@@ -53,7 +53,12 @@ LONG_POST = os.getenv("LONG_POST", "1") == "1"
 FLASH_WINDOW_HOURS = int(os.getenv("FLASH_WINDOW_HOURS", "5"))
 FLASH_ITEMS = 4
 FLASH_CHARS = 170   # Premium yoksa sığmayan maddeler alt tweet (flood) olur
-DAILY_ITEMS = {"Gündem": 5, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
+if LONG_POST:   # Premium: tek uzun gönderi, daha çok ve uzun madde
+    DAILY_ITEMS = {"Gündem": 5, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
+    DAILY_CHARS = 240
+else:           # Premium yok: her tweete 2 madde sığsın -> ~8 tweetlik flood
+    DAILY_ITEMS = {"Gündem": 4, "Ekonomi": 2, "Dünya": 2, "Teknoloji": 2, "Spor": 2}
+    DAILY_CHARS = 125
 MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 TWEET_LIMIT = 280
 
@@ -132,7 +137,7 @@ def summarize_daily(news):
     counts = {c: n for c, n in DAILY_ITEMS.items() if c in news}
     prompt = f"""Bugünün haberleri kategorilere ayrılmış olarak aşağıda. Her kategori için
 günün en önemli haberlerini seç. Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
-Her madde 1-2 cümle ve en fazla 240 karakter olsun.
+Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, rakam).
 {RULES}
 Ayrıca günün EN ÖNEMLİ 3 haberi için (farklı kategorilerden olabilir) görsel kart bilgisi ver:
 en fazla 70 karakterlik manşet, kategori ve stok fotoğraf için 1-3 kelimelik İNGİLİZCE genel anahtar kelime.
@@ -155,7 +160,7 @@ def x_len(text):
 
 def build_flash(lines):
     head = f"⚡ Ne haber? | {NOW:%H:%M} itibarıyla öne çıkanlar"
-    foot = "\n\n🔔 Bildirimleri açın"
+    foot = "\n\nÖzet Haberler için Takip Et & 🔔 Aç"
     if LONG_POST:  # Premium: tek gönderi
         return [head + "".join(f"\n\n🔸 {l}" for l in lines) + foot]
 
@@ -173,7 +178,8 @@ def build_flash(lines):
     else:
         tweets += [cur, foot.strip()]
     if len(tweets) > 1:
-        tweets[0] += " 🧵"
+        tweets[0] = tweets[0].replace(head, f"{head} · {len(lines)} haber 👇", 1)
+        tweets[0] += "\n\n👇 Devamı altta"
     return tweets
 
 
@@ -182,7 +188,7 @@ def build_daily(summary):
     intro = (f"#GünününÖzeti | Bugün neler oldu? Sizin için kısaca özetledik. ({tarih})\n\n"
              f"🔔 Takip edin, gündemi tek gönderide yakalayın.")
     outro = (f"🟨 Her gece günün özeti, gün içinde kısa flaşlar.\n"
-             f"🔸 Desteğiniz için takip edip bildirimleri açın. {ACCOUNT}")
+             f"Özet Haberler için Takip Et & 🔔 Aç")
     blocks = []
     for cat, lines in summary.items():
         if lines:
@@ -200,7 +206,7 @@ def build_daily(summary):
             cand = f"{cur}\n\n🔸 {l}"
             if x_len(cand) > TWEET_LIMIT:
                 tweets.append(cur)
-                cur = f"{CAT_ICON.get(cat, '🟨')} {cat} (devam)\n\n🔸 {l}"
+                cur = f"🔸 {l}"
             else:
                 cur = cand
         tweets.append(cur)
@@ -261,15 +267,28 @@ def stock_photo(query, idx):
     """Telifsiz stok fotoğraf indirir (Pixabay; varsa Pexels).
     Anahtar yoksa ya da bulunamazsa None -> kart sarı desenli olur."""
     if not query:
+        print("[foto] Claude görsel anahtar kelimesi vermedi")
+        return None
+    if not PIXABAY_KEY and not PEXELS_KEY:
+        print("[foto] PIXABAY_API_KEY bulunamadı -> GitHub Secrets'ı kontrol et")
         return None
     try:
         if PIXABAY_KEY:
+            print(f"[foto] Pixabay'de aranıyor: '{query}'")
             r = requests.get("https://pixabay.com/api/",
                              params={"key": PIXABAY_KEY, "q": query, "image_type": "photo",
                                      "orientation": "horizontal", "safesearch": "true",
                                      "per_page": 5, "lang": "en"}, timeout=20)
             r.raise_for_status()
             hits = r.json().get("hits", [])
+            if not hits:   # bulunamazsa ilk kelimeyle tekrar dene
+                short = query.split()[0]
+                r = requests.get("https://pixabay.com/api/",
+                                 params={"key": PIXABAY_KEY, "q": short, "image_type": "photo",
+                                         "orientation": "horizontal", "safesearch": "true",
+                                         "per_page": 5}, timeout=20)
+                hits = r.json().get("hits", []) if r.ok else []
+            print(f"[foto] Pixabay sonuç sayısı: {len(hits)}")
             if hits:
                 return _download(hits[NOW.day % len(hits)]["largeImageURL"], idx)
         if PEXELS_KEY:
