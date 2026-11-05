@@ -166,15 +166,16 @@ def _wrap(d, text, f, max_w):
     return lines
 
 
-def _cover(photo, W, H):
-    """Fotoğrafı kırparak W x H alanı doldurur."""
+def _cover(photo, W, H, top_bias=False):
+    """Fotoğrafı kırparak W x H alanı doldurur. top_bias: portrelerde yüzü kesmemek için üstten kırp."""
     r = max(W / photo.width, H / photo.height)
     photo = photo.resize((int(photo.width * r) + 1, int(photo.height * r) + 1), Image.LANCZOS)
-    x, y = (photo.width - W) // 2, (photo.height - H) // 2
+    x = (photo.width - W) // 2
+    y = int((photo.height - H) * (0.18 if top_bias else 0.5))
     return photo.crop((x, y, x + W, y + H))
 
 
-def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)):
+def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675), credit=None):
     """Üstte haber fotoğrafı (yoksa sarı desen), altta sarı bant üzerinde manşet."""
     W, H = size
     img = Image.new("RGB", (W, H), BG)
@@ -184,7 +185,7 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
     # --- fotoğraf alanı ---
     if photo_path and os.path.exists(photo_path):
         try:
-            ph = _cover(Image.open(photo_path).convert("RGB"), W, photo_h)
+            ph = _cover(Image.open(photo_path).convert("RGB"), W, photo_h, top_bias=bool(credit))
             img.paste(ph, (0, 0))
             # alta doğru hafif karartma
             grad = Image.new("L", (1, photo_h))
@@ -243,4 +244,11 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
     fh = font("ExtraBold", int(footer_h * .34))
     d.text((W - pad - d.textlength(HANDLE, font=fh), fy + (footer_h - fh.size) // 2 - 3),
            HANDLE, font=fh, fill=BG)
+    if credit:  # Wikimedia lisansı gereği fotoğraf sahibi + lisans
+        fc = font("Bold", max(14, int(H * .026)))
+        t = credit if len(credit) <= 70 else credit[:67] + "..."
+        tw = d.textlength(t, font=fc)
+        x1, y1 = W - pad - tw - 16, band_y - int(H * .075) // 2 - fc.size - 18
+        d.rounded_rectangle([x1, y1, W - pad, y1 + fc.size + 12], 8, fill=INK)
+        d.text((x1 + 8, y1 + 3), t, font=fc, fill=WHITE)
     img.save(path, quality=92)

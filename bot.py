@@ -125,8 +125,11 @@ haberi seç (kategori fark etmez) ve her birini en fazla {FLASH_CHARS} karakterl
 Ayrıca bunların İLKİ için görsel kart bilgisi ver: en fazla 70 karakterlik çarpıcı ama tarafsız
 bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
 1-3 kelimelik İNGİLİZCE genel bir anahtar kelime (kişi adı değil; ör. "central bank", "earthquake rubble").
+Haberin ana öznesi tanınmış GERÇEK bir kişiyse (siyasetçi, sporcu, sanatçı, iş insanı) "kisi" alanına
+adını Vikipedi'deki gibi tam yaz (ör. "Santiago Peña", "Cristiano Ronaldo"); değilse "" bırak.
+Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "" olmalı.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "manset": {{"kategori": "...", "baslik": "...", "gorsel": "..."}}}}
+{{"maddeler": ["madde 1", ...], "manset": {{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -141,9 +144,11 @@ Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, 
 {RULES}
 Ayrıca günün EN ÖNEMLİ 3 haberi için (farklı kategorilerden olabilir) görsel kart bilgisi ver:
 en fazla 70 karakterlik manşet, kategori ve stok fotoğraf için 1-3 kelimelik İNGİLİZCE genel anahtar kelime.
+Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
+Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 SADECE JSON döndür:
 {{"ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
-  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "..."}}, ...]}}
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}, ...]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -305,10 +310,74 @@ def stock_photo(query, idx):
     return None
 
 
+WIKI_HEADERS = {"User-Agent": "NeHaberOzetBot/1.0 (automated news summary account on X)"}
+
+
+def _strip_html(t):
+    return re.sub(r"<[^>]+>", "", t or "").strip()
+
+
+def person_photo(name, idx):
+    """Tanınmış kişinin Wikimedia Commons'taki serbest lisanslı fotoğrafı.
+    Wikidata'da insan (Q5) olan ve fotoğrafı (P18) bulunan kayıt aranır.
+    Dönüş: (dosya_yolu, 'Foto: Sahibi / Wikimedia, CC BY-SA 4.0') ya da (None, None)"""
+    if not name:
+        return None, None
+    try:
+        print(f"[foto] Wikimedia'da kişi aranıyor: '{name}'")
+        r = requests.get("https://www.wikidata.org/w/api.php", headers=WIKI_HEADERS, timeout=20,
+                         params={"action": "wbsearchentities", "search": name, "language": "tr",
+                                 "uselang": "tr", "type": "item", "limit": 5, "format": "json"})
+        ids = [x["id"] for x in r.json().get("search", [])]
+        if not ids:
+            print("[foto] Wikidata'da kişi bulunamadı")
+            return None, None
+        r = requests.get("https://www.wikidata.org/w/api.php", headers=WIKI_HEADERS, timeout=20,
+                         params={"action": "wbgetentities", "ids": "|".join(ids),
+                                 "props": "claims", "format": "json"})
+        ents = r.json().get("entities", {})
+        filename = None
+        for qid in ids:  # arama sırasını koru: en iyi eşleşme önce
+            claims = ents.get(qid, {}).get("claims", {})
+            is_human = any(c["mainsnak"].get("datavalue", {}).get("value", {}).get("id") == "Q5"
+                           for c in claims.get("P31", []))
+            if is_human and claims.get("P18"):
+                filename = claims["P18"][0]["mainsnak"]["datavalue"]["value"]
+                break
+        if not filename:
+            print("[foto] Kişinin Wikimedia fotoğrafı yok")
+            return None, None
+        r = requests.get("https://commons.wikimedia.org/w/api.php", headers=WIKI_HEADERS, timeout=20,
+                         params={"action": "query", "titles": f"File:{filename}", "prop": "imageinfo",
+                                 "iiprop": "url|extmetadata", "iiurlwidth": 1600, "format": "json"})
+        page = next(iter(r.json()["query"]["pages"].values()))
+        info = page["imageinfo"][0]
+        meta = info.get("extmetadata", {})
+        lic = _strip_html(meta.get("LicenseShortName", {}).get("value", ""))
+        if not lic or "fair use" in lic.lower() or "non-free" in lic.lower():
+            print(f"[foto] Lisans uygun değil: {lic}")
+            return None, None
+        artist = _strip_html(meta.get("Artist", {}).get("value", "")) or "Wikimedia Commons"
+        url = info.get("thumburl") or info["url"]
+        path = os.path.join(HERE, f"_kisi{idx}.jpg")
+        with open(path, "wb") as f:
+            f.write(requests.get(url, headers=WIKI_HEADERS, timeout=30).content)
+        credit = f"Foto: {artist} / Wikimedia, {lic}"
+        print(f"[foto] Wikimedia fotoğrafı bulundu ({lic})")
+        return path, credit
+    except Exception as e:
+        print(f"[uyarı] Wikimedia fotoğrafı alınamadı ({name}): {e}")
+        return None, None
+
+
 def headline_card(m, idx, size):
+    """Önce kişinin gerçek fotoğrafı (Wikimedia), yoksa Pixabay, o da yoksa sarı desen."""
     path = os.path.join(HERE, f"_manset{idx}.png")
+    photo, credit = person_photo(m.get("kisi", ""), idx)
+    if not photo:
+        photo = stock_photo(m.get("gorsel", ""), idx)
     brand.make_headline_card(path, m.get("kategori", "Gündem"), m.get("baslik", ""),
-                             stock_photo(m.get("gorsel", ""), idx), size=size)
+                             photo, size=size, credit=credit)
     return path
 
 
