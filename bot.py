@@ -106,9 +106,9 @@ Link, hashtag, emoji kullanma. Cümleler "-dı/-di, -acak" gibi haber kipiyle bi
 
 def ask_claude(prompt):
     client = Anthropic()
-    msg = client.messages.create(model=MODEL, max_tokens=4000,
+    msg = client.messages.create(model=MODEL, max_tokens=8000,
                                  messages=[{"role": "user", "content": prompt}])
-    text = msg.content[0].text
+       text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
     return json.loads(re.search(r"[\[{].*[\]}]", text, re.S).group(0))
 
 
