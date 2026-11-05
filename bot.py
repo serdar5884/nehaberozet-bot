@@ -1,0 +1,305 @@
+"""
+NeHaberÖzet — X Haber Botu
+---------------------------
+İki modda çalışır:
+
+  MODE=flash  -> Gün içinde (ör. 09:00 / 13:00 / 18:00) son saatlerin en önemli
+                 3-4 haberini kısa bir "flaş" tweet olarak atar.
+  MODE=daily  -> Gece (ör. 23:30) günün özetini KATEGORİLER halinde, tarihli
+                 "Günün Özeti" kartıyla birlikte paylaşır.
+
+Diğer ayarlar (ortam değişkeni):
+  DRY_RUN=1    -> paylaşmaz, sadece ekrana yazar
+  LONG_POST=1  -> gün özeti TEK uzun gönderi olur (X Premium gerekir).
+                  0 ise kategoriler 280 karakterlik bir flood (thread) olarak gider.
+"""
+
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+import feedparser
+import requests
+import tweepy
+from anthropic import Anthropic
+from requests_oauthlib import OAuth1
+
+import brand
+
+PEXELS_KEY = os.getenv("PEXELS_API_KEY", "")   # boşsa fotoğrafsız (sarı desenli) kart
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# ---------------------------------------------------------------------------
+# AYARLAR
+# ---------------------------------------------------------------------------
+ACCOUNT = brand.HANDLE
+
+CATEGORIES = {
+    "Gündem": ["https://www.ntv.com.tr/gundem.rss", "https://feeds.bbci.co.uk/turkce/rss.xml"],
+    "Ekonomi": ["https://www.ntv.com.tr/ekonomi.rss"],
+    "Dünya": ["https://www.ntv.com.tr/dunya.rss"],
+    "Teknoloji": ["https://www.ntv.com.tr/teknoloji.rss"],
+    "Spor": ["https://www.ntv.com.tr/spor.rss"],
+}
+CAT_ICON = {"Gündem": "🇹🇷", "Ekonomi": "💰", "Dünya": "🌍", "Teknoloji": "💻", "Spor": "⚽"}
+
+MODE = os.getenv("MODE", "daily")
+DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
+LONG_POST = os.getenv("LONG_POST", "1") == "1"
+FLASH_WINDOW_HOURS = int(os.getenv("FLASH_WINDOW_HOURS", "5"))
+FLASH_ITEMS = 4 if LONG_POST else 3
+FLASH_CHARS = 170 if LONG_POST else 75      # Premium yoksa tek tweet 280 karakter
+DAILY_ITEMS = {"Gündem": 5, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
+MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
+TWEET_LIMIT = 280
+
+TR_TZ = timezone(timedelta(hours=3))
+NOW = datetime.now(TR_TZ)
+
+
+# ---------------------------------------------------------------------------
+# 1) HABERLERİ TOPLA
+# ---------------------------------------------------------------------------
+def clean(text):
+    text = re.sub(r"<[^>]+>", " ", text or "")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def fetch(urls, hours, limit=30):
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    items, seen = [], set()
+    for url in urls:
+        try:
+            feed = feedparser.parse(url)
+        except Exception as e:
+            print(f"[uyarı] {url}: {e}")
+            continue
+        for e in feed.entries:
+            title = clean(e.get("title", ""))
+            if not title or title.lower() in seen:
+                continue
+            pub = e.get("published_parsed") or e.get("updated_parsed")
+            if pub and datetime(*pub[:6], tzinfo=timezone.utc) < cutoff:
+                continue
+            seen.add(title.lower())
+            items.append({"baslik": title, "ozet": clean(e.get("summary", ""))[:600]})
+    return items[:limit]
+
+
+def collect(hours):
+    news = {c: fetch(u, hours) for c, u in CATEGORIES.items()}
+    return {c: i for c, i in news.items() if i}
+
+
+# ---------------------------------------------------------------------------
+# 2) CLAUDE İLE ÖZETLE
+# ---------------------------------------------------------------------------
+RULES = """Kurallar: Türkçe, tarafsız, haber ajansı dili.
+Her madde okurun haberi linke tıklamadan anlayacağı kadar DETAYLI olsun:
+kim/ne, nerede, varsa rakam (oran, tutar, kişi sayısı, skor) ve neden ya da sonucu yaz.
+Sadece verilen bilgiyi kullan; yorum, tahmin, abartı ekleme. Aynı olayı tekrar yazma.
+Link, hashtag, emoji kullanma. Cümleler "-dı/-di, -acak" gibi haber kipiyle bitsin."""
+
+
+def ask_claude(prompt):
+    client = Anthropic()
+    msg = client.messages.create(model=MODEL, max_tokens=4000,
+                                 messages=[{"role": "user", "content": prompt}])
+    text = msg.content[0].text
+    return json.loads(re.search(r"[\[{].*[\]}]", text, re.S).group(0))
+
+
+def summarize_flash(news):
+    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için EN ÖNEMLİ {FLASH_ITEMS}
+haberi seç (kategori fark etmez) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
+{RULES}
+Ayrıca bunların İLKİ için görsel kart bilgisi ver: en fazla 70 karakterlik çarpıcı ama tarafsız
+bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
+1-3 kelimelik İNGİLİZCE genel bir anahtar kelime (kişi adı değil; ör. "central bank", "earthquake rubble").
+SADECE JSON döndür:
+{{"maddeler": ["madde 1", ...], "manset": {{"kategori": "...", "baslik": "...", "gorsel": "..."}}}}
+
+Haberler:
+{json.dumps(news, ensure_ascii=False)}"""
+    return ask_claude(prompt)
+
+
+def summarize_daily(news):
+    counts = {c: n for c, n in DAILY_ITEMS.items() if c in news}
+    prompt = f"""Bugünün haberleri kategorilere ayrılmış olarak aşağıda. Her kategori için
+günün en önemli haberlerini seç. Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
+Her madde 1-2 cümle ve en fazla 240 karakter olsun.
+{RULES}
+Ayrıca günün EN ÖNEMLİ 3 haberi için (farklı kategorilerden olabilir) görsel kart bilgisi ver:
+en fazla 70 karakterlik manşet, kategori ve stok fotoğraf için 1-3 kelimelik İNGİLİZCE genel anahtar kelime.
+SADECE JSON döndür:
+{{"ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "..."}}, ...]}}
+
+Haberler:
+{json.dumps(news, ensure_ascii=False)}"""
+    return ask_claude(prompt)
+
+
+# ---------------------------------------------------------------------------
+# 3) TWEET METİNLERİ
+# ---------------------------------------------------------------------------
+def x_len(text):
+    """X sayımına yakın: emoji vb. 2 karakter sayılır."""
+    return sum(2 if ord(ch) > 0x2FFF else 1 for ch in text)
+
+
+def build_flash(lines):
+    head = f"⚡ Ne haber? | {NOW:%H:%M} itibarıyla öne çıkanlar\n"
+    body = head
+    sep = "\n\n" if LONG_POST else "\n"
+    for line in lines:
+        cand = f"{body}{sep}🔸 {line}"
+        if not LONG_POST and x_len(cand) > TWEET_LIMIT - 30:
+            break
+        body = cand
+    return body + "\n\n🔔 Bildirimleri açın"
+
+
+def build_daily(summary):
+    tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
+    intro = (f"#GünününÖzeti | Bugün neler oldu? Sizin için kısaca özetledik. ({tarih})\n\n"
+             f"🔔 Takip edin, gündemi tek gönderide yakalayın.")
+    outro = (f"🟨 Her gece günün özeti, gün içinde kısa flaşlar.\n"
+             f"🔸 Desteğiniz için takip edip bildirimleri açın. {ACCOUNT}")
+    blocks = []
+    for cat, lines in summary.items():
+        if lines:
+            blocks.append(f"{CAT_ICON.get(cat, '🟨')} {cat}\n\n" +
+                          "\n\n".join(f"🔸 {l}" for l in lines))
+
+    if LONG_POST:  # X Premium: tek uzun gönderi
+        return ["\n\n".join([intro] + blocks + [outro])]
+
+    # Premium yoksa: 280 karakterlik parçalara bölünmüş flood
+    tweets = [intro]
+    for cat, lines in summary.items():
+        cur = f"{CAT_ICON.get(cat, '🟨')} {cat}"
+        for l in lines:
+            cand = f"{cur}\n\n🔸 {l}"
+            if x_len(cand) > TWEET_LIMIT:
+                tweets.append(cur)
+                cur = f"{CAT_ICON.get(cat, '🟨')} {cat} (devam)\n\n🔸 {l}"
+            else:
+                cur = cand
+        tweets.append(cur)
+    tweets.append(outro)
+    return tweets
+
+
+# ---------------------------------------------------------------------------
+# 4) X'E PAYLAŞ
+# ---------------------------------------------------------------------------
+def x_client():
+    return tweepy.Client(
+        consumer_key=os.environ["X_API_KEY"],
+        consumer_secret=os.environ["X_API_SECRET"],
+        access_token=os.environ["X_ACCESS_TOKEN"],
+        access_token_secret=os.environ["X_ACCESS_SECRET"],
+    )
+
+
+def upload_image(path):
+    """X API v2 medya yükleme. Başarısız olursa None döner, gönderi görselsiz gider."""
+    auth = OAuth1(os.environ["X_API_KEY"], os.environ["X_API_SECRET"],
+                  os.environ["X_ACCESS_TOKEN"], os.environ["X_ACCESS_SECRET"])
+    try:
+        with open(path, "rb") as f:
+            r = requests.post("https://api.x.com/2/media/upload", auth=auth,
+                              files={"media": f}, data={"media_category": "tweet_image"},
+                              timeout=60)
+        r.raise_for_status()
+        return r.json()["data"]["id"]
+    except Exception as e:
+        print(f"[uyarı] görsel yüklenemedi, görselsiz devam: {e}")
+        return None
+
+
+def post(tweets, images=()):
+    client = x_client()
+    media_ids = [m for m in (upload_image(p) for p in images[:4]) if m]
+    reply_to = None
+    for i, t in enumerate(tweets):
+        kw = {"text": t, "in_reply_to_tweet_id": reply_to}
+        if i == 0 and media_ids:
+            kw["media_ids"] = media_ids
+        reply_to = client.create_tweet(**kw).data["id"]
+        print(f"[ok] paylaşıldı: https://x.com/i/status/{reply_to}")
+        time.sleep(2)
+
+
+# ---------------------------------------------------------------------------
+def stock_photo(query, idx):
+    """Pexels'ten telifsiz fotoğraf indirir (ücretsiz, ticari kullanım serbest).
+    Anahtar yoksa ya da bulunamazsa None -> kart sarı desenli olur."""
+    if not PEXELS_KEY or not query:
+        return None
+    try:
+        r = requests.get("https://api.pexels.com/v1/search",
+                         headers={"Authorization": PEXELS_KEY},
+                         params={"query": query, "per_page": 5, "orientation": "landscape"},
+                         timeout=20)
+        r.raise_for_status()
+        photos = r.json().get("photos", [])
+        if not photos:
+            return None
+        url = photos[NOW.day % len(photos)]["src"]["large"]   # her gün farklı sonuç
+        path = os.path.join(HERE, f"_foto{idx}.jpg")
+        with open(path, "wb") as f:
+            f.write(requests.get(url, timeout=30).content)
+        return path
+    except Exception as e:
+        print(f"[uyarı] fotoğraf bulunamadı ({query}): {e}")
+        return None
+
+
+def headline_card(m, idx, size):
+    path = os.path.join(HERE, f"_manset{idx}.png")
+    brand.make_headline_card(path, m.get("kategori", "Gündem"), m.get("baslik", ""),
+                             stock_photo(m.get("gorsel", ""), idx), size=size)
+    return path
+
+
+def main():
+    images = []
+    if MODE == "flash":
+        news = collect(FLASH_WINDOW_HOURS)
+        flat = [x for items in news.values() for x in items][:60]
+        if not flat:
+            sys.exit("Haber bulunamadı.")
+        res = summarize_flash(flat)
+        tweets = [build_flash(res["maddeler"])]
+        if res.get("manset"):
+            images.append(headline_card(res["manset"], 0, (1200, 675)))   # tek görsel: yatay
+    else:
+        news = collect(24)
+        if not news:
+            sys.exit("Haber bulunamadı.")
+        res = summarize_daily(news)
+        tweets = build_daily(res["ozet"])
+        card = os.path.join(HERE, "gunun_ozeti.png")
+        brand.make_daily_card(card, NOW)
+        images.append(card)
+        for i, m in enumerate(res.get("mansetler", [])[:3], 1):           # 4'lü ızgara: kare
+            images.append(headline_card(m, i, (1200, 1200)))
+    print("Görseller:", images)
+
+    for i, t in enumerate(tweets, 1):
+        print(f"\n--- Gönderi {i} ({x_len(t)} karakter) ---\n{t}")
+
+    if DRY_RUN:
+        print("\nDRY_RUN açık: paylaşılmadı.")
+    else:
+        post(tweets, images)
+
+
+if __name__ == "__main__":
+    main()

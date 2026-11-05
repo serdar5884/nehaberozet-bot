@@ -1,0 +1,65 @@
+# NeHaberÖzet — X Haber Botu
+
+**Profil:** NeHaberÖzet · @nehaberozet (alınmışsa @nehaberozettr; değiştirirsen `brand.py` içindeki `HANDLE` satırını güncelle)
+
+| Saat (TR) | Ne atar |
+|---|---|
+| 09:30 | ⚡ Sabah flaşı: dün 22:00'den bu yana öne çıkan 4 haber |
+| 13:00 · 18:00 | ⚡ Kısa flaş: son saatlerin en önemli 4 haberi (tek tweet) |
+| 22:00 | 🗓 Günün Özeti: kategorili uzun gönderi + tarihli "Günün Özeti" kartı |
+
+## 1) Profili hazırla
+- **Profil fotoğrafı:** `gorseller/logo.png`
+- **Kapak:** `gorseller/kapak.png` (1500×500)
+- **Ad:** NeHaberÖzet
+- **Bio:** `Ne haber? Kısaca özetledik. Gün içinde kısa flaşlar, her gece günün özeti tek gönderide. Takip edin, bildirimleri açın 🔔`
+- **Konum:** İstanbul, Türkiye
+- Ayarlar → Hesabın → **Otomatik hesap etiketi** ile bot olduğunu belirt (X kuralları).
+
+**X Premium:** Gece özeti örnekteki gibi TEK uzun gönderi olarak gider. 280 karakterden uzun gönderi
+için Premium gerekir. Premium almazsan GitHub repo → Settings → Secrets and variables → Actions →
+**Variables** sekmesine `LONG_POST` = `0` ekle; özet o zaman kategorilere bölünmüş flood olarak gider.
+
+## 2) Anahtarlar
+1. **X:** console.x.com → App oluştur → User authentication → **Read and write** → Keys and tokens'tan
+   API Key, API Key Secret, Access Token, Access Token Secret. Billing'den $5–10 kredi yükle.
+   (Access Token'ı izin "Read and write" olduktan sonra üret.)
+2. **Claude:** console.anthropic.com → API Keys.
+
+## 3) GitHub'a yükle
+1. github.com/new → private repo.
+2. Klasördeki her şeyi yükle (`fonts/`, `gorseller/`, `.github/workflows/` dahil).
+   `.github` görünmezse: Add file → Create new file → `.github/workflows/gunluk-haber.yml` yaz, içeriği yapıştır.
+3. Settings → Secrets and variables → Actions → **Secrets**: `ANTHROPIC_API_KEY`, `X_API_KEY`,
+   `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET`.
+
+## 4) Test → yayın
+Actions → "NeHaberOzet Botu" → **Run workflow**:
+- `mode = flash`, `dry_run = 1` → log'da flaş tweeti gör
+- `mode = daily`, `dry_run = 1` → log'da gün özetini gör
+- Beğendiysen `dry_run = 0` ile bir kez gerçek paylaşım yap. Sonrası otomatik.
+
+## Maliyet (Ekim 2026, X pay-per-use)
+Linksiz tweet ≈ $0.015. Günde 3 flaş + 1 özet (+ görsel yükleme) ≈ **ayda $2–4**.
+Premium yoksa flood ~8 tweet olur → ≈ ayda $5–6. Claude (Haiku) birkaç sent. GitHub Actions ücretsiz.
+
+## Değiştirmek istersen
+- Saatler: `.yml` içindeki `cron` satırları (UTC = TR − 3).
+- Kategoriler / kaynaklar / madde sayıları: `bot.py` üstündeki `CATEGORIES`, `DAILY_ITEMS`.
+- Renkler, slogan, kart tasarımı: `brand.py`.
+
+## Hatalar
+- **403:** App izni "Read and write" değil veya token eski → token'ı yenile.
+- **402 / Credits:** X kredisi bitti.
+- **Haber bulunamadı:** RSS adresi değişmiş olabilir.
+- GitHub 60 gün işlem olmayan repoda zamanlamayı durdurabilir → Actions'tan tekrar etkinleştir.
+
+## Haber görselleri (manşet kartları)
+- **Flaş tweetler:** en önemli haber için 1 yatay manşet kartı (fotoğraf + kategori + manşet).
+- **Gece özeti:** "Günün Özeti" kartı + günün en önemli 3 haberinin manşet kartı (4'lü görsel).
+- Fotoğraflar **Pexels**'ten gelir (ücretsiz, ticari kullanım serbest, kaynak göstermek zorunlu değil).
+  1. pexels.com/api → ücretsiz hesap → **Your API Key** kopyala
+  2. GitHub → Settings → Secrets → Actions → `PEXELS_API_KEY` ekle
+  Anahtar eklemezsen kartlar fotoğrafsız, sarı desenli çıkar; bot yine çalışır.
+- ⚠️ Haber sitelerinin (NTV, AA, DHA vb.) kendi fotoğraf/videolarını otomatik paylaşma:
+  telif bildirimi gelir, tekrarlanırsa X hesabı askıya alır.
