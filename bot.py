@@ -29,7 +29,8 @@ from requests_oauthlib import OAuth1
 
 import brand
 
-PEXELS_KEY = os.getenv("PEXELS_API_KEY", "")   # boşsa fotoğrafsız (sarı desenli) kart
+PIXABAY_KEY = os.getenv("PIXABAY_API_KEY", "")  # haber kartı fotoğrafları (ücretsiz)
+PEXELS_KEY = os.getenv("PEXELS_API_KEY", "")    # isteğe bağlı yedek kaynak
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------------------------------------------------------------------
@@ -108,7 +109,7 @@ def ask_claude(prompt):
     client = Anthropic()
     msg = client.messages.create(model=MODEL, max_tokens=8000,
                                  messages=[{"role": "user", "content": prompt}])
-       text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+    text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
     return json.loads(re.search(r"[\[{].*[\]}]", text, re.S).group(0))
 
 
@@ -237,28 +238,40 @@ def post(tweets, images=()):
 
 
 # ---------------------------------------------------------------------------
+def _download(url, idx):
+    path = os.path.join(HERE, f"_foto{idx}.jpg")
+    with open(path, "wb") as f:
+        f.write(requests.get(url, timeout=30).content)
+    return path
+
+
 def stock_photo(query, idx):
-    """Pexels'ten telifsiz fotoğraf indirir (ücretsiz, ticari kullanım serbest).
+    """Telifsiz stok fotoğraf indirir (Pixabay; varsa Pexels).
     Anahtar yoksa ya da bulunamazsa None -> kart sarı desenli olur."""
-    if not PEXELS_KEY or not query:
+    if not query:
         return None
     try:
-        r = requests.get("https://api.pexels.com/v1/search",
-                         headers={"Authorization": PEXELS_KEY},
-                         params={"query": query, "per_page": 5, "orientation": "landscape"},
-                         timeout=20)
-        r.raise_for_status()
-        photos = r.json().get("photos", [])
-        if not photos:
-            return None
-        url = photos[NOW.day % len(photos)]["src"]["large"]   # her gün farklı sonuç
-        path = os.path.join(HERE, f"_foto{idx}.jpg")
-        with open(path, "wb") as f:
-            f.write(requests.get(url, timeout=30).content)
-        return path
+        if PIXABAY_KEY:
+            r = requests.get("https://pixabay.com/api/",
+                             params={"key": PIXABAY_KEY, "q": query, "image_type": "photo",
+                                     "orientation": "horizontal", "safesearch": "true",
+                                     "per_page": 5, "lang": "en"}, timeout=20)
+            r.raise_for_status()
+            hits = r.json().get("hits", [])
+            if hits:
+                return _download(hits[NOW.day % len(hits)]["largeImageURL"], idx)
+        if PEXELS_KEY:
+            r = requests.get("https://api.pexels.com/v1/search",
+                             headers={"Authorization": PEXELS_KEY},
+                             params={"query": query, "per_page": 5, "orientation": "landscape"},
+                             timeout=20)
+            r.raise_for_status()
+            photos = r.json().get("photos", [])
+            if photos:
+                return _download(photos[NOW.day % len(photos)]["src"]["large"], idx)
     except Exception as e:
         print(f"[uyarı] fotoğraf bulunamadı ({query}): {e}")
-        return None
+    return None
 
 
 def headline_card(m, idx, size):
