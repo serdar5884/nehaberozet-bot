@@ -11,8 +11,11 @@ on:
         description: "1 = sadece test (paylasma), 0 = paylas"
         default: "1"
       window:
-        description: "Flas icin kac saatlik haber (sabah 12, diger 5)"
-        default: "5"
+        description: "Flas icin kac saatlik haber (sabah 12, diger 4)"
+        default: "4"
+      platforms:
+        description: "Nerede paylasilsin: x,instagram | x | instagram"
+        default: "x,instagram"
 
 jobs:
   post:
@@ -31,8 +34,13 @@ jobs:
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
+          GH_PAT: ${{ secrets.GH_PAT }}
           LONG_POST: ${{ vars.LONG_POST || '1' }}
           MODE: ${{ github.event.inputs.mode }}
           FLASH_WINDOW_HOURS: ${{ github.event.inputs.window }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
+          PLATFORMS: ${{ github.event.inputs.platforms || 'x,instagram' }}
         run: python bot.py
