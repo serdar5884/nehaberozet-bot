@@ -184,7 +184,7 @@ def build_flash(lines):
         tweets += [cur, foot.strip()]
     if len(tweets) > 1:
         tweets[0] = tweets[0].replace(head, f"{head} · {len(lines)} haber 👇", 1)
-        tweets[0] += "\n\n👇 Devamı altta"
+        tweets[0] += "\n\n👇 Daha Fazlası Yorumda"
     return tweets
 
 
