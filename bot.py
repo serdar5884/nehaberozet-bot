@@ -128,8 +128,12 @@ bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğra
 Haberin ana öznesi tanınmış GERÇEK bir kişiyse (siyasetçi, sporcu, sanatçı, iş insanı) "kisi" alanına
 adını Vikipedi'deki gibi tam yaz (ör. "Santiago Peña", "Cristiano Ronaldo"); değilse "" bırak.
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "" olmalı.
+Ayrıca "etiketler" alanına bu haberlere uygun EN FAZLA 2 Türkçe hashtag yaz:
+biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin öne çıkan yeri/konusu/kişisi
+(ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
+mağdur isimlerini etiket yapma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "manset": {{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}}}
+{{"maddeler": ["madde 1", ...], "manset": {{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}, "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -147,7 +151,8 @@ en fazla 70 karakterlik manşet, kategori ve stok fotoğraf için 1-3 kelimelik 
 Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 SADECE JSON döndür:
-{{"ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
+{{"etiketler": ["#...", "#..."],
+  "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
   "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}, ...]}}
 
 Haberler:
@@ -163,11 +168,33 @@ def x_len(text):
     return sum(2 if ord(ch) > 0x2FFF else 1 for ch in text)
 
 
-def build_flash(lines):
+def clean_tags(tags, limit=2):
+    out = []
+    for t in tags or []:
+        t = "#" + re.sub(r"[^\wçğıöşüÇĞİÖŞÜ]", "", str(t).lstrip("#"))
+        if len(t) > 2 and t.lower() not in [o.lower() for o in out]:
+            out.append(t)
+    return out[:limit]
+
+
+def add_tags(text, tags):
+    """Etiketleri ilk tweetin sonuna ekler; 280'i aşarsa sığanı bırakır."""
+    if LONG_POST:
+        return text + ("\n\n" + " ".join(tags) if tags else "")
+    tags = list(tags)
+    while tags:
+        cand = text + "\n\n" + " ".join(tags)
+        if x_len(cand) <= TWEET_LIMIT:
+            return cand
+        tags.pop()
+    return text
+
+
+def build_flash(lines, tags=()):
     head = f"⚡ Ne haber? | {NOW:%H:%M} itibarıyla öne çıkanlar"
     foot = "\n\nÖzet Haberler için Takip Et & 🔔 Aç"
     if LONG_POST:  # Premium: tek gönderi
-        return [head + "".join(f"\n\n🔸 {l}" for l in lines) + foot]
+        return [add_tags(head + "".join(f"\n\n🔸 {l}" for l in lines) + foot, tags)]
 
     # Premium yoksa: sığanlar ilk tweette, kalanlar alt tweetlerde (flood)
     tweets, cur = [], head
@@ -185,13 +212,15 @@ def build_flash(lines):
     if len(tweets) > 1:
         tweets[0] = tweets[0].replace(head, f"{head} · {len(lines)} haber 👇", 1)
         tweets[0] += "\n\n👇 Daha Fazlası Yorumda"
+    tweets[0] = add_tags(tweets[0], tags)
     return tweets
 
 
-def build_daily(summary):
+def build_daily(summary, tags=()):
     tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
     intro = (f"#GünününÖzeti | Bugün neler oldu? Sizin için kısaca özetledik. ({tarih})\n\n"
              f"🔔 Takip edin, gündemi tek gönderide yakalayın.")
+    intro = add_tags(intro, [t for t in tags if t.lower() != "#günününözeti"])
     outro = (f"🟨 Her gece günün özeti, gün içinde kısa flaşlar.\n"
              f"Özet Haberler için Takip Et & 🔔 Aç")
     blocks = []
@@ -389,7 +418,7 @@ def main():
         if not flat:
             sys.exit("Haber bulunamadı.")
         res = summarize_flash(flat)
-        tweets = build_flash(res["maddeler"])
+        tweets = build_flash(res["maddeler"], clean_tags(res.get("etiketler")))
         if res.get("manset"):
             images.append(headline_card(res["manset"], 0, (1200, 675)))   # tek görsel: yatay
     else:
@@ -397,7 +426,7 @@ def main():
         if not news:
             sys.exit("Haber bulunamadı.")
         res = summarize_daily(news)
-        tweets = build_daily(res["ozet"])
+        tweets = build_daily(res["ozet"], clean_tags(res.get("etiketler")))
         card = os.path.join(HERE, "gunun_ozeti.png")
         brand.make_daily_card(card, NOW)
         images.append(card)
