@@ -27,7 +27,7 @@ _VER = os.getenv("IG_API_VERSION", "v23.0")
 SYSTEM_TOKEN = IG_TOKEN.startswith("EAA")
 API = ("https://graph.facebook.com/" if SYSTEM_TOKEN else "https://graph.instagram.com/") + _VER
 
-BASE_TAGS = ["#haber", "#sondakika", "#gündem", "#türkiye", "#nehaberözet"]
+BASE_TAGS = ["#haber", "#gündem", "#nehaberözet"]
 
 
 def enabled():
@@ -122,7 +122,7 @@ def make_caption(head, items, tags, foot="Özet Haberler için Takip Et & 🔔 B
     parts = [head, body, foot]
     if credits:
         parts.append("\n".join(credits))
-    parts.append(" ".join(alltags[:10]))
+    parts.append(" ".join(alltags[:5]))
     cap = "\n\n".join(p for p in parts if p)
     return cap[:2150]
 

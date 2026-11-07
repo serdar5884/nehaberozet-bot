@@ -348,3 +348,70 @@ def make_ig_list_slide(path, kategori, items, page=None):
         y += int(s * 1.1)
     _ig_footer(img, d, W, H, page)
     img.save(path, "JPEG", quality=92)
+
+
+def make_ig_follow(path):
+    """Kaydırmanın son slaytı: takip çağrısı."""
+    W, H = IG_SIZE
+    img = Image.new("RGB", (W, H), INK)
+    d = ImageDraw.Draw(img)
+    b = bubble(380, fill=BG, line=INK, dot=ACCENT)
+    img.paste(b, ((W - 380) // 2, 150), b)
+
+    def center(text, y, f, fill):
+        d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=fill)
+
+    f = font("Black", 96)
+    x = (W - sum(d.textlength(p, font=f) for p in ("Ne", "Haber", "Özet"))) / 2
+    for p, c in [("Ne", ACCENT), ("Haber", BG), ("Özet", ACCENT)]:
+        d.text((x, 590), p, font=f, fill=c)
+        x += d.textlength(p, font=f)
+    center("Gündemi kaçırma!", 740, font("Black", 70), WHITE)
+    center("Günde 3 flaş, her gece günün özeti.", 840, font("Bold", 40), BG)
+    fb = font("Black", 52)
+    t = "TAKİP ET"
+    w = d.textlength(t, font=fb)
+    d.rounded_rectangle([(W - w) / 2 - 70, 960, (W + w) / 2 + 70, 1068], 54, fill=BG)
+    center(t, 978, fb, INK)
+    center(HANDLE, 1120, font("ExtraBold", 44), BG)
+    img.save(path, "JPEG", quality=92)
+
+
+def make_ig_sections_slide(path, sections, page=None):
+    """Birden çok kategori tek slaytta: [(kategori, [madde, ...]), ...] — otomatik boyut."""
+    W, H = IG_SIZE
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    _grid(d, W, H)
+    pad = 64
+    top, bottom = 60, H - 96 - 40
+    max_w = W - 2 * pad - 46
+    s = 46
+    while s > 22:
+        f = font("Bold", s)
+        fk = font("Black", int(s * 1.15))
+        lh = int(s * 1.25)
+        hh = int(s * 1.15 * 1.7)              # kategori etiketi yüksekliği
+        blocks = [(c, [_wrap(d, it, f, max_w) for it in items]) for c, items in sections]
+        total = sum(hh + sum(len(b) * lh + int(s * .55) for b in bl) + int(s * .9)
+                    for _, bl in blocks)
+        if total <= bottom - top:
+            break
+        s -= 2
+    y = top + max(0, (bottom - top - total) // 2)
+    for c, bl in blocks:
+        kt = c.replace("i", "İ").replace("ı", "I").upper()
+        d.rounded_rectangle([pad, y, pad + d.textlength(kt, font=fk) + 44, y + hh - 10],
+                            (hh - 10) // 2, fill=ACCENT)
+        d.text((pad + 22, y + (hh - 10 - fk.size) // 2 - 4), kt, font=fk, fill=WHITE)
+        y += hh + 6
+        for b in bl:
+            cy = y + lh // 2
+            d.ellipse([pad, cy - 10, pad + 20, cy + 10], fill=INK)
+            for ln in b:
+                d.text((pad + 40, y), ln, font=f, fill=INK)
+                y += lh
+            y += int(s * .55)
+        y += int(s * .9)
+    _ig_footer(img, d, W, H, page)
+    img.save(path, "JPEG", quality=92)

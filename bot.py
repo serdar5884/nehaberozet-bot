@@ -124,8 +124,8 @@ def summarize_flash(news):
     prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için EN ÖNEMLİ {FLASH_ITEMS}
 haberi seç (kategori fark etmez) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
 {RULES}
-Ayrıca bunların İLKİ için görsel kart bilgisi ver: en fazla 70 karakterlik çarpıcı ama tarafsız
-bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
+Ayrıca "kartlar" alanında maddelerle AYNI SIRAYLA her haber için görsel kart bilgisi ver:
+en fazla 70 karakterlik çarpıcı ama tarafsız bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
 1-3 kelimelik İNGİLİZCE genel bir anahtar kelime (kişi adı değil; ör. "central bank", "earthquake rubble").
 Haberin ana öznesi tanınmış GERÇEK bir kişiyse (siyasetçi, sporcu, sanatçı, iş insanı) "kisi" alanına
 adını Vikipedi'deki gibi tam yaz (ör. "Santiago Peña", "Cristiano Ronaldo"); değilse "" bırak.
@@ -135,7 +135,7 @@ biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin �
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
 mağdur isimlerini etiket yapma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "manset": {{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}, "etiketler": ["#...", "#..."]}}
+{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -148,7 +148,7 @@ def summarize_daily(news):
 günün en önemli haberlerini seç. Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
 Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, rakam).
 {RULES}
-Ayrıca günün EN ÖNEMLİ 3 haberi için (farklı kategorilerden olabilir) görsel kart bilgisi ver:
+Ayrıca günün EN ÖNEMLİ 5 haberi için (önem sırasına göre, farklı kategorilerden olabilir) görsel kart bilgisi ver:
 en fazla 70 karakterlik manşet, kategori ve stok fotoğraf için 1-3 kelimelik İNGİLİZCE genel anahtar kelime.
 Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
@@ -401,14 +401,28 @@ def person_photo(name, idx):
         return None, None
 
 
+_PHOTO_CACHE = {}
+
+
+def _photo_for(m, idx):
+    """(dosya, kaynak notu, temsili_mi). Aynı haber için X ve Instagram aynı fotoğrafı kullanır."""
+    key = (m.get("kisi", ""), m.get("gorsel", ""))
+    if key not in _PHOTO_CACHE:
+        photo, credit = person_photo(m.get("kisi", ""), idx)
+        if photo:
+            _PHOTO_CACHE[key] = (photo, credit, False)
+        else:
+            _PHOTO_CACHE[key] = (stock_photo(m.get("gorsel", ""), idx), None, True)
+    return _PHOTO_CACHE[key]
+
+
 def headline_card(m, idx, size, ext="png"):
-    """Önce kişinin gerçek fotoğrafı (Wikimedia), yoksa Pixabay, o da yoksa sarı desen."""
+    """Önce kişinin gerçek fotoğrafı (Wikimedia), yoksa Pixabay (temsili), o da yoksa sarı desen."""
     path = os.path.join(HERE, f"_manset{idx}.{ext}")
-    photo, credit = person_photo(m.get("kisi", ""), idx)
-    if not photo:
-        photo = stock_photo(m.get("gorsel", ""), idx)
+    photo, credit, stock = _photo_for(m, idx)
+    label = credit or ("Temsili görsel" if (photo and stock) else None)
     brand.make_headline_card(path, m.get("kategori", "Gündem"), m.get("baslik", ""),
-                             photo, size=size, credit=credit)
+                             photo, size=size, credit=label)
     if credit:
         CREDITS.append(credit)
     return path
@@ -418,34 +432,49 @@ CREDITS = []   # Wikimedia fotoğraf kaynakları (Instagram açıklamasına da y
 
 
 def instagram_flash(res, tags):
-    slides = []
-    if res.get("manset"):
-        slides.append(headline_card(res["manset"], 50, brand.IG_SIZE, "jpg"))
-    lst = os.path.join(HERE, "_ig_liste.jpg")
-    brand.make_ig_list_slide(lst, "Öne Çıkanlar", res["maddeler"][:5])
-    slides.append(lst)
-    cap = insta.make_caption(f"⚡ Ne haber? | {NOW:%H:%M} itibarıyla öne çıkanlar",
-                             res["maddeler"], tags, credits=list(dict.fromkeys(CREDITS)))
+    """Her haber kendi fotoğraflı kartında + son slayt takip çağrısı."""
+    cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
+    slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
+    if not slides:   # kart bilgisi gelmezse liste slaytı
+        lst = os.path.join(HERE, "_ig_liste.jpg")
+        brand.make_ig_list_slide(lst, "Öne Çıkanlar", res["maddeler"][:5])
+        slides.append(lst)
+    follow = os.path.join(HERE, "_ig_takip.jpg")
+    brand.make_ig_follow(follow)
+    slides.append(follow)
+    first = cards[0]["baslik"] if cards else res["maddeler"][0]
+    head = f"⚡ {first}\n👉 {len(res['maddeler'])} haber, kaydır"
+    cap = insta.make_caption(head, res["maddeler"], tags, credits=list(dict.fromkeys(CREDITS)))
     return slides, cap
 
 
 def instagram_daily(res, tags):
+    """Kapak + 5 fotoğraflı manşet + kategori özet slaytları + takip çağrısı (en fazla 10)."""
     tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
     cover = os.path.join(HERE, "_ig_kapak.jpg")
     brand.make_ig_cover(cover, NOW)
     slides = [cover]
-    for i, m in enumerate(res.get("mansetler", [])[:2], 1):
+    for i, m in enumerate(res.get("mansetler", [])[:5], 1):
         slides.append(headline_card(m, 60 + i, brand.IG_SIZE, "jpg"))
     cats = [(c, l) for c, l in res["ozet"].items() if l]
-    total = len(slides) + len(cats)
-    for j, (cat, lines) in enumerate(cats):
+    # kategori özetleri: 10 slayt sınırına sığacak şekilde 2-3 kategori bir slaytta
+    room = max(1, 10 - len(slides) - 1)
+    k = min(room, len(cats))
+    size = -(-len(cats) // k) if k else 1          # yukarı yuvarla: sıralı gruplar
+    groups = [cats[i:i + size] for i in range(0, len(cats), size)]
+    for j, g in enumerate(groups):
         p = os.path.join(HERE, f"_ig_kat{j}.jpg")
-        brand.make_ig_list_slide(p, cat, lines, page=f"{len(slides) + 1}/{total}")
+        brand.make_ig_sections_slide(p, g)
         slides.append(p)
+    follow = os.path.join(HERE, "_ig_takip.jpg")
+    brand.make_ig_follow(follow)
+    slides.append(follow)
     items = [f"{CAT_ICON.get(c, '')} {c}\n" + "\n".join(f"🔸 {x}" for x in l) for c, l in cats]
-    cap = insta.make_caption(f"🗓 Günün Özeti | {tarih}\nBugün neler oldu? Sizin için kısaca özetledik.",
-                             items, ["#günününözeti"] + list(tags), credits=list(dict.fromkeys(CREDITS)),
-                             bullet=False)
+    top = res.get("mansetler", [{}])[0].get("baslik", "")
+    head = f"🗓 Günün Özeti | {tarih}\n" + (f"{top} ve günün diğer başlıkları 👉 kaydır" if top
+                                            else "Bugün neler oldu? 👉 kaydır")
+    cap = insta.make_caption(head, items, ["#günününözeti"] + list(tags),
+                             credits=list(dict.fromkeys(CREDITS)), bullet=False)
     return slides[:10], cap
 
 
@@ -458,6 +487,8 @@ def main():
             sys.exit("Haber bulunamadı.")
         res = summarize_flash(flat)
         tweets = build_flash(res["maddeler"], clean_tags(res.get("etiketler")))
+        if not res.get("manset") and res.get("kartlar"):
+            res["manset"] = res["kartlar"][0]
         if res.get("manset"):
             images.append(headline_card(res["manset"], 0, (1200, 675)))   # tek görsel: yatay
     else:
