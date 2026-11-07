@@ -1,19 +1,17 @@
 name: NeHaberOzet Botu
 
 on:
-  schedule:
-    # Saatler UTC'dir (Türkiye = UTC+3)
-    - cron: "30 6 * * *"        # 09:30 TR -> sabah flaşı (gece boyunca olanlar)
-    - cron: "0 10,15 * * *"     # 13:00, 18:00 TR -> kısa flaş
-    - cron: "0 19 * * *"        # 22:00 TR -> kategorili günün özeti
   workflow_dispatch:
     inputs:
       mode:
         description: "flash veya daily"
-        default: "daily"
+        default: "flash"
       dry_run:
-        description: "1 = sadece test (paylaşma), 0 = paylaş"
+        description: "1 = sadece test (paylasma), 0 = paylas"
         default: "1"
+      window:
+        description: "Flas icin kac saatlik haber (sabah 12, diger 5)"
+        default: "5"
 
 jobs:
   post:
@@ -24,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Botu çalıştır
+      - name: Botu calistir
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           X_API_KEY: ${{ secrets.X_API_KEY }}
@@ -32,10 +30,8 @@ jobs:
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-          # X Premium yoksa repo Variables kısmına LONG_POST = 0 ekle
           LONG_POST: ${{ vars.LONG_POST || '1' }}
-          MODE: ${{ github.event.inputs.mode || (github.event.schedule == '0 19 * * *' && 'daily' || 'flash') }}
-          # Sabah flaşı dünkü 22:00 özetinden bu yana olanları kapsar, diğerleri son 5 saati
-          FLASH_WINDOW_HOURS: ${{ github.event.schedule == '30 6 * * *' && '12' || '5' }}
-          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          MODE: ${{ github.event.inputs.mode }}
+          FLASH_WINDOW_HOURS: ${{ github.event.inputs.window }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: python bot.py
