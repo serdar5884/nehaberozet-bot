@@ -252,3 +252,99 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
         d.rounded_rectangle([x1, y1, W - pad, y1 + fc.size + 12], 8, fill=INK)
         d.text((x1 + 8, y1 + 3), t, font=fc, fill=WHITE)
     img.save(path, quality=92)
+
+
+# ---------------------------------------------------------------------------
+# INSTAGRAM SLAYTLARI (4:5 dikey, 1080x1350)
+# ---------------------------------------------------------------------------
+IG_SIZE = (1080, 1350)
+
+
+def _grid(d, W, H, step=54):
+    for i in range(0, W, step):
+        d.line([(i, 0), (i, H)], fill=BG_2, width=2)
+    for j in range(0, H, step):
+        d.line([(0, j), (W, j)], fill=BG_2, width=2)
+
+
+def _ig_footer(img, d, W, H, page=None):
+    fh = 96
+    fy = H - fh
+    d.rectangle([0, fy, W, H], fill=INK)
+    lb = bubble(84, fill=BG, line=INK, dot=ACCENT)
+    img.paste(lb, (48, fy + 6), lb)
+    fn = font("Black", 40)
+    x = 48 + lb.width + 10
+    for p, c in [("Ne", ACCENT), ("Haber", BG), ("Özet", ACCENT)]:
+        d.text((x, fy + 22), p, font=fn, fill=c)
+        x += d.textlength(p, font=fn)
+    fs = font("ExtraBold", 32)
+    t = page or HANDLE
+    d.text((W - 48 - d.textlength(t, font=fs), fy + 28), t, font=fs, fill=BG)
+
+
+def make_ig_cover(path, date=None, title1="GÜNÜN", title2="ÖZETİ", sub=None):
+    """Carousel kapağı: GÜNÜN ÖZETİ + tarih + 'kaydır' çağrısı."""
+    date = date or datetime.now()
+    W, H = IG_SIZE
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    _grid(d, W, H)
+    b = bubble(420)
+    img.paste(b, ((W - 420) // 2, 80), b)
+
+    def center(text, y, f, fill):
+        d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=fill)
+
+    center(title1, 520, font("Black", 170), INK)
+    center(title2, 700, font("Black", 170), ACCENT)
+    center(sub or f"{date.day} {AYLAR[date.month - 1]} {date.year}", 910, font("ExtraBold", 62), INK)
+    f = font("Black", 44)
+    t = "KAYDIR"
+    tw = d.textlength(t, font=f)
+    aw = 46                                   # ok genişliği
+    w = tw + 24 + aw
+    x0 = (W - w) / 2
+    d.rounded_rectangle([x0 - 44, 1060, x0 + w + 44, 1146], 43, fill=INK)
+    d.text((x0, 1074), t, font=f, fill=BG)
+    ax, ay = x0 + tw + 24, 1103               # çizilmiş ok (→)
+    d.rectangle([ax, ay - 5, ax + aw - 18, ay + 5], fill=BG)
+    d.polygon([(ax + aw - 22, ay - 18), (ax + aw, ay), (ax + aw - 22, ay + 18)], fill=BG)
+    _ig_footer(img, d, W, H)
+    img.save(path, "JPEG", quality=92)
+
+
+def make_ig_list_slide(path, kategori, items, page=None):
+    """Bir kategori / haber listesi slaytı: başlık + madde madde haberler (otomatik boyut)."""
+    W, H = IG_SIZE
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    _grid(d, W, H)
+    pad = 64
+    # kategori başlığı
+    fk = font("Black", 84)
+    kt = kategori.replace("i", "İ").replace("ı", "I").upper()
+    d.rounded_rectangle([pad, 70, pad + d.textlength(kt, font=fk) + 70, 200], 64, fill=ACCENT)
+    d.text((pad + 35, 82), kt, font=fk, fill=WHITE)
+
+    top, bottom = 250, H - 96 - 50
+    max_w = W - 2 * pad - 50
+    s = 52
+    while s > 26:
+        f = font("Bold", s)
+        blocks = [_wrap(d, it, f, max_w) for it in items]
+        lh = int(s * 1.28)
+        total = sum(len(b) * lh for b in blocks) + (len(blocks) - 1) * int(s * 1.1)
+        if total <= bottom - top:
+            break
+        s -= 2
+    y = top + max(0, (bottom - top - total) // 3)
+    for b in blocks:
+        cy = y + lh // 2
+        d.ellipse([pad, cy - 13, pad + 26, cy + 13], fill=ACCENT)
+        for ln in b:
+            d.text((pad + 50, y), ln, font=f, fill=INK)
+            y += lh
+        y += int(s * 1.1)
+    _ig_footer(img, d, W, H, page)
+    img.save(path, "JPEG", quality=92)

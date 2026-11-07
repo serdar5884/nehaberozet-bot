@@ -28,6 +28,7 @@ from anthropic import Anthropic
 from requests_oauthlib import OAuth1
 
 import brand
+import insta
 
 PIXABAY_KEY = os.getenv("PIXABAY_API_KEY", "")  # haber kartı fotoğrafları (ücretsiz)
 PEXELS_KEY = os.getenv("PEXELS_API_KEY", "")    # isteğe bağlı yedek kaynak
@@ -48,6 +49,7 @@ CATEGORIES = {
 CAT_ICON = {"Gündem": "🇹🇷", "Ekonomi": "💰", "Dünya": "🌍", "Teknoloji": "💻", "Spor": "⚽"}
 
 MODE = os.getenv("MODE", "daily")
+PLATFORMS = [x.strip().lower() for x in (os.getenv("PLATFORMS") or "x,instagram").split(",")]
 DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
 LONG_POST = os.getenv("LONG_POST", "1") == "1"
 FLASH_WINDOW_HOURS = int(os.getenv("FLASH_WINDOW_HOURS", "5"))
@@ -399,15 +401,52 @@ def person_photo(name, idx):
         return None, None
 
 
-def headline_card(m, idx, size):
+def headline_card(m, idx, size, ext="png"):
     """Önce kişinin gerçek fotoğrafı (Wikimedia), yoksa Pixabay, o da yoksa sarı desen."""
-    path = os.path.join(HERE, f"_manset{idx}.png")
+    path = os.path.join(HERE, f"_manset{idx}.{ext}")
     photo, credit = person_photo(m.get("kisi", ""), idx)
     if not photo:
         photo = stock_photo(m.get("gorsel", ""), idx)
     brand.make_headline_card(path, m.get("kategori", "Gündem"), m.get("baslik", ""),
                              photo, size=size, credit=credit)
+    if credit:
+        CREDITS.append(credit)
     return path
+
+
+CREDITS = []   # Wikimedia fotoğraf kaynakları (Instagram açıklamasına da yazılır)
+
+
+def instagram_flash(res, tags):
+    slides = []
+    if res.get("manset"):
+        slides.append(headline_card(res["manset"], 50, brand.IG_SIZE, "jpg"))
+    lst = os.path.join(HERE, "_ig_liste.jpg")
+    brand.make_ig_list_slide(lst, "Öne Çıkanlar", res["maddeler"][:5])
+    slides.append(lst)
+    cap = insta.make_caption(f"⚡ Ne haber? | {NOW:%H:%M} itibarıyla öne çıkanlar",
+                             res["maddeler"], tags, credits=list(dict.fromkeys(CREDITS)))
+    return slides, cap
+
+
+def instagram_daily(res, tags):
+    tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
+    cover = os.path.join(HERE, "_ig_kapak.jpg")
+    brand.make_ig_cover(cover, NOW)
+    slides = [cover]
+    for i, m in enumerate(res.get("mansetler", [])[:2], 1):
+        slides.append(headline_card(m, 60 + i, brand.IG_SIZE, "jpg"))
+    cats = [(c, l) for c, l in res["ozet"].items() if l]
+    total = len(slides) + len(cats)
+    for j, (cat, lines) in enumerate(cats):
+        p = os.path.join(HERE, f"_ig_kat{j}.jpg")
+        brand.make_ig_list_slide(p, cat, lines, page=f"{len(slides) + 1}/{total}")
+        slides.append(p)
+    items = [f"{CAT_ICON.get(c, '')} {c}\n" + "\n".join(f"🔸 {x}" for x in l) for c, l in cats]
+    cap = insta.make_caption(f"🗓 Günün Özeti | {tarih}\nBugün neler oldu? Sizin için kısaca özetledik.",
+                             items, ["#günününözeti"] + list(tags), credits=list(dict.fromkeys(CREDITS)),
+                             bullet=False)
+    return slides[:10], cap
 
 
 def main():
@@ -437,10 +476,39 @@ def main():
     for i, t in enumerate(tweets, 1):
         print(f"\n--- Gönderi {i} ({x_len(t)} karakter) ---\n{t}")
 
+    # ---------------- Instagram ----------------
+    ig = None
+    if "instagram" in PLATFORMS and insta.enabled():
+        try:
+            tags = clean_tags(res.get("etiketler"))
+            ig = instagram_flash(res, tags) if MODE == "flash" else instagram_daily(res, tags)
+            print(f"\n--- Instagram: {len(ig[0])} slayt ---\n{ig[1]}")
+        except Exception as e:
+            print(f"[insta] slaytlar hazırlanamadı: {e}")
+
     if DRY_RUN:
         print("\nDRY_RUN açık: paylaşılmadı.")
+        return
+
+    failed = []
+    if "x" in PLATFORMS:
+        try:
+            post(tweets, images)
+        except Exception as e:
+            print(f"[X] ❌ paylaşım başarısız: {e}")
+            failed.append("X")
     else:
-        post(tweets, images)
+        print("[X] bu çalışmada X atlandı")
+    if ig:
+        try:
+            insta.publish_carousel(*ig)
+        except Exception as e:
+            print(f"[insta] ❌ paylaşım başarısız: {e}")
+            failed.append("Instagram")
+        if MODE == "daily":
+            insta.refresh_token()
+    if failed:
+        sys.exit(f"Başarısız: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

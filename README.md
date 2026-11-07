@@ -57,9 +57,9 @@ Premium yoksa flood ~8 tweet olur → ≈ ayda $5–6. Claude (Haiku) birkaç se
 ## Haber görselleri (manşet kartları)
 - **Flaş tweetler:** en önemli haber için 1 yatay manşet kartı (fotoğraf + kategori + manşet).
 - **Gece özeti:** "Günün Özeti" kartı + günün en önemli 3 haberinin manşet kartı (4'lü görsel).
-- Fotoğraflar **Pexels**'ten gelir (ücretsiz, ticari kullanım serbest, kaynak göstermek zorunlu değil).
-  1. pexels.com/api → ücretsiz hesap → **Your API Key** kopyala
-  2. GitHub → Settings → Secrets → Actions → `PEXELS_API_KEY` ekle
+- Fotoğraflar **Pixabay**'den gelir (ücretsiz, ticari kullanım serbest, kaynak göstermek zorunlu değil).
+  1. pixabay.com → ücretsiz hesap → pixabay.com/api/docs → giriş yapınca sayfada **key** görünür
+  2. GitHub → Settings → Secrets → Actions → `PIXABAY_API_KEY` ekle
   Anahtar eklemezsen kartlar fotoğrafsız, sarı desenli çıkar; bot yine çalışır.
 - ⚠️ Haber sitelerinin (NTV, AA, DHA vb.) kendi fotoğraf/videolarını otomatik paylaşma:
   telif bildirimi gelir, tekrarlanırsa X hesabı askıya alır.
