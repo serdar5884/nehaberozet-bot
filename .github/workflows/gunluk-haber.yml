@@ -1,5 +1,6 @@
 name: NeHaberOzet Botu
 
+# Zamanlama cron-job.org'dan yapılır (GitHub'ın kendi zamanlayıcısı saatlerce gecikebiliyor).
 on:
   workflow_dispatch:
     inputs:
