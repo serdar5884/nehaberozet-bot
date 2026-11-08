@@ -421,7 +421,7 @@ def person_photo(name, idx):
             return None, None
         r = requests.get("https://commons.wikimedia.org/w/api.php", headers=WIKI_HEADERS, timeout=20,
                          params={"action": "query", "titles": f"File:{filename}", "prop": "imageinfo",
-                                 "iiprop": "url|extmetadata", "iiurlwidth": 1600, "format": "json"})
+                                 "iiprop": "url|extmetadata", "iiurlwidth": 1280, "format": "json"})
         page = next(iter(r.json()["query"]["pages"].values()))
         info = page["imageinfo"][0]
         meta = info.get("extmetadata", {})
@@ -430,13 +430,32 @@ def person_photo(name, idx):
             print(f"[foto] Lisans uygun değil: {lic}")
             return None, None
         artist = _strip_html(meta.get("Artist", {}).get("value", "")) or "Wikimedia Commons"
-        url = info.get("thumburl") or info["url"]
         path = os.path.join(HERE, f"_kisi{idx}.jpg")
-        with open(path, "wb") as f:
-            f.write(requests.get(url, headers=WIKI_HEADERS, timeout=30).content)
-        credit = f"Foto: {artist} / Wikimedia, {lic}"
-        print(f"[foto] Wikimedia fotoğrafı bulundu ({lic})")
-        return path, credit
+        # standart boyutlu küçük resim, olmazsa orijinal dosya; gerçekten resim mi diye doğrula
+        for url in [u for u in (info.get("thumburl"), info.get("url")) if u]:
+            for attempt in range(2):
+                r = requests.get(url, headers=WIKI_HEADERS, timeout=40)
+                if r.status_code == 429:          # Wikimedia hız sınırı: kısa bekle, tekrar dene
+                    time.sleep(3)
+                    continue
+                break
+            ctype = r.headers.get("Content-Type", "")
+            if r.ok and ctype.startswith("image/") and "svg" not in ctype:
+                with open(path, "wb") as f:
+                    f.write(r.content)
+                try:
+                    from PIL import Image
+                    with Image.open(path) as im:
+                        im.convert("RGB").save(path, "JPEG", quality=92)
+                except Exception as e:
+                    print(f"[foto] Wikimedia dosyası açılamadı: {e}")
+                    continue
+                credit = f"Foto: {artist} / Wikimedia, {lic}"
+                print(f"[foto] Wikimedia fotoğrafı indirildi ({lic})")
+                return path, credit
+            print(f"[foto] Wikimedia indirme başarısız: {r.status_code} {ctype}")
+        print("[foto] Wikimedia fotoğrafı kullanılamadı -> Pixabay'e geçiliyor")
+        return None, None
     except Exception as e:
         print(f"[uyarı] Wikimedia fotoğrafı alınamadı ({name}): {e}")
         return None, None

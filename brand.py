@@ -196,7 +196,9 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
             img.paste(shade, (0, 0), grad.resize((W, photo_h)))
         except Exception:
             photo_path = None
+            credit = None   # fotoğraf yoksa kaynak notu da yazılmasın
     if not photo_path:
+        credit = None   # fotoğraf yoksa kaynak notu / "Temsili" yazılmasın
         d0 = ImageDraw.Draw(img)
         for i in range(0, W, 50):
             d0.line([(i, 0), (i, photo_h)], fill=BG_2, width=2)
