@@ -389,6 +389,12 @@ LEISURE_WORDS = ("leisure", "vacation", "holiday", "camping", "travel", "tourism
                  "relax", "relaxation", "resort", "beach", "picnic", "hiking", "wedding", "party",
                  "celebration", "fun", "happy", "smile", "romantic", "cute", "sea of clouds", "landscape",
                  "scenic", "alps", "mountain climbing")
+SERIOUS_WORDS = ("accident", "crash", "crashed", "wreck", "wreckage", "collision", "derailed", "disaster",
+                 "emergency", "rescue", "damage", "damaged", "destroyed", "destruction", "rubble", "debris",
+                 "ruins", "collapse", "collapsed", "fire", "flames", "smoke", "flood", "flooding",
+                 "earthquake", "ambulance", "siren", "injured", "victim", "tragedy", "explosion", "war",
+                 "bomb", "conflict", "refugee", "refugees", "funeral", "grief", "mourning", "cemetery",
+                 "grave", "condolence", "crime", "police", "court", "protest", "storm", "evacuation")
 UNIFORM_WORDS = ("police", "policeman", "cop", "officer", "army", "soldier", "military", "firefighter",
                  "fireman", "flag", "license plate", "patrol")
 
@@ -471,7 +477,9 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
         base = (lambda h, q: _relevant(h, must)) if must else _relevant
         # fantastik/çizim görseller hiç seçilmez; ciddi haberlerde tatil/eğlence havası taşıyanlar da elenir
         bad = UNREAL_WORDS + (LEISURE_WORDS if serious else ())
-        rel = lambda h, q: base(h, q) and not _has(h, bad)
+        # ciddi haberde ana nesne yetmez, olayın kendisi de görünmeli (tren + kaza / enkaz / kurtarma ...)
+        rel = lambda h, q: (base(h, q) and not _has(h, bad)
+                            and (not serious or _has(h, SERIOUS_WORDS) or _relevant(h, q, strict=True)))
         choice = None
         if turkiye:
             hits = [h for h in _pixabay(query) if rel(h, query) and not _has(h, FOREIGN_WORDS)]
