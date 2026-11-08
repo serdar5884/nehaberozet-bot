@@ -109,6 +109,8 @@ GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
 - "gorsel": stok fotoğraf sitesinde aranacak 2-5 kelimelik SOMUT İngilizce arama. Olayın kendisini
   anlatsın: "truck bus collision highway", "collapsed building rescue team", "central bank building",
   "stock market screen", "football stadium crowd". Kişi adı yazma.
+- "gorsel_ana": fotoğrafta MUTLAKA görünmesi gereken ana nesne, TEK İngilizce kelime
+  (ör. "train", "lottery", "bank", "police", "earthquake", "stadium", "airplane"). Arama bunu içermeli.
 - "turkiye": haber Türkiye'de geçiyorsa true, yurt dışındaysa false.
 - Türkiye haberlerinde "gorsel" aramasına mümkünse Türkiye'ye özgü bir öğe ekle
   ("Istanbul", "Turkish", "Turkey") ve yabancı ülkeyi ele veren konulardan kaçın
@@ -149,7 +151,7 @@ biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin �
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
 mağdur isimlerini etiket yapma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_yedek": "...", "turkiye": true, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "turkiye": true, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -170,7 +172,7 @@ Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 SADECE JSON döndür:
 {{"etiketler": ["#...", "#..."],
   "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
-  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_yedek": "...", "turkiye": true, "kisi": ""}}, ...]}}
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "turkiye": true, "kisi": ""}}, ...]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -384,7 +386,7 @@ def _without_tr(query):
     return " ".join(w for w in query.split() if w.lower() not in TR_WORDS) or query
 
 
-def stock_photo(query, idx, turkiye=False, fallback=""):
+def stock_photo(query, idx, turkiye=False, fallback="", must=""):
     """Telifsiz stok fotoğraf (Pixabay).
     - Fotoğraf etiketleri haberin konusuyla ilgili olmalı (alakasız fotoğraf seçilmez)
     - Türkiye haberlerinde yabancı ülke izi (yabancı polis, bayrak, şehir) taşıyanlar elenir
@@ -396,14 +398,16 @@ def stock_photo(query, idx, turkiye=False, fallback=""):
         print("[foto] PIXABAY_API_KEY bulunamadı -> GitHub Secrets'ı kontrol et")
         return None
     try:
-        print(f"[foto] Pixabay: '{query}' (Türkiye: {turkiye})")
+        print(f"[foto] Pixabay: '{query}' (Türkiye: {turkiye}, ana nesne: '{must}')")
+        # ana nesne verildiyse o zorunlu (yeterli); verilmediyse aramanın kelimeleri kontrol edilir
+        rel = lambda h, q: _relevant(h, must) if must else _relevant(h, q)
         choice = None
         if turkiye:
-            hits = [h for h in _pixabay(query) if _relevant(h, query) and not _has(h, FOREIGN_WORDS)]
+            hits = [h for h in _pixabay(query) if rel(h, query) and not _has(h, FOREIGN_WORDS)]
             choice = _pick([h for h in hits if _has(h, TR_WORDS)])          # 1) Türkiye etiketli
             if not choice:                                                  # 2) ülkesiz, üniformasız
                 q2 = _without_tr(query)
-                hits2 = [h for h in _pixabay(q2) if _relevant(h, q2)
+                hits2 = [h for h in _pixabay(q2) if rel(h, q2)
                          and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS)]
                 choice = _pick(hits + hits2 if not hits else [h for h in hits
                                                                if not _has(h, UNIFORM_WORDS)] + hits2)
@@ -412,7 +416,7 @@ def stock_photo(query, idx, turkiye=False, fallback=""):
                 choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback)
                                 and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS)])
         else:
-            choice = _pick([h for h in _pixabay(query) if _relevant(h, query)])
+            choice = _pick([h for h in _pixabay(query) if rel(h, query)])
             if not choice and fallback:
                 print(f"[foto] uygun fotoğraf yok -> yedek arama: '{fallback}'")
                 choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback)])
@@ -509,14 +513,15 @@ _PHOTO_CACHE = {}
 
 def _photo_for(m, idx):
     """(dosya, kaynak notu, temsili_mi). Aynı haber için X ve Instagram aynı fotoğrafı kullanır."""
-    key = (m.get("kisi", ""), m.get("gorsel", ""))
+    key = (m.get("kisi", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""))
     if key not in _PHOTO_CACHE:
         photo, credit = person_photo(m.get("kisi", ""), idx)
         if photo:
             _PHOTO_CACHE[key] = (photo, credit, False)
         else:
             _PHOTO_CACHE[key] = (stock_photo(m.get("gorsel", ""), idx, bool(m.get("turkiye")),
-                                             m.get("gorsel_yedek", "")), None, True)
+                                             m.get("gorsel_yedek", ""), m.get("gorsel_ana", "")),
+                                 None, True)
     return _PHOTO_CACHE[key]
 
 
