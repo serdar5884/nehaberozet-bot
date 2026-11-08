@@ -39,13 +39,58 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # ---------------------------------------------------------------------------
 ACCOUNT = brand.HANDLE
 
-CATEGORIES = {
-    "Gündem": ["https://www.ntv.com.tr/gundem.rss", "https://feeds.bbci.co.uk/turkce/rss.xml"],
-    "Ekonomi": ["https://www.ntv.com.tr/ekonomi.rss"],
-    "Dünya": ["https://www.ntv.com.tr/dunya.rss"],
-    "Teknoloji": ["https://www.ntv.com.tr/teknoloji.rss"],
-    "Spor": ["https://www.ntv.com.tr/spor.rss"],
+# Haber kaynakları: (kaynak adı, RSS adresi). Çalışmayan adresler sessizce atlanır.
+# Hangilerinin çalıştığını görmek için: Run workflow -> mode = kaynak
+# "Karışık" kategorisindeki haberleri Claude kendisi doğru kategoriye yerleştirir.
+SOURCES = {
+    "Gündem": [
+        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
+        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=politika"),
+        ("İHA", "https://www.iha.com.tr/rss/gundem"),
+        ("DHA", "https://www.dha.com.tr/rss/gundem"),
+        ("ANKA", "https://ankahaber.net/rss/gundem"),
+    ],
+    "Ekonomi": [
+        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=ekonomi"),
+        ("İHA", "https://www.iha.com.tr/rss/ekonomi"),
+        ("DHA", "https://www.dha.com.tr/rss/ekonomi"),
+        ("ANKA", "https://ankahaber.net/rss/ekonomi"),
+    ],
+    "Dünya": [
+        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=dunya"),
+        ("İHA", "https://www.iha.com.tr/rss/dunya"),
+        ("DHA", "https://www.dha.com.tr/rss/dunya"),
+        ("ANKA", "https://ankahaber.net/rss/dunya"),
+    ],
+    "Teknoloji": [
+        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=bilim-teknoloji"),
+        ("İHA", "https://www.iha.com.tr/rss/teknoloji"),
+        ("DHA", "https://www.dha.com.tr/rss/teknoloji"),
+    ],
+    "Spor": [
+        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=spor"),
+        ("İHA", "https://www.iha.com.tr/rss/spor"),
+        ("DHA", "https://www.dha.com.tr/rss/spor"),
+        ("ANKA", "https://ankahaber.net/rss/spor"),
+    ],
+    "Karışık": [   # kategorisiz genel akışlar
+        ("İHA", "https://www.iha.com.tr/rss"),
+        ("DHA", "https://www.dha.com.tr/rss"),
+        ("ANKA", "https://ankahaber.net/rss"),
+        ("ANKA", "https://ankahaber.net/rss.xml"),
+    ],
 }
+# Ajanslardan yeterli haber gelmezse kullanılacak yedek kaynaklar
+BACKUP = {
+    "Gündem": [("NTV", "https://www.ntv.com.tr/gundem.rss"), ("BBC Türkçe", "https://feeds.bbci.co.uk/turkce/rss.xml")],
+    "Ekonomi": [("NTV", "https://www.ntv.com.tr/ekonomi.rss")],
+    "Dünya": [("NTV", "https://www.ntv.com.tr/dunya.rss")],
+    "Teknoloji": [("NTV", "https://www.ntv.com.tr/teknoloji.rss")],
+    "Spor": [("NTV", "https://www.ntv.com.tr/spor.rss")],
+}
+MIN_PER_CATEGORY = 3
+FEED_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; NeHaberOzetBot/1.0; RSS reader)",
+                "Accept": "application/rss+xml, application/xml, text/xml, */*"}
 CAT_ICON = {"Gündem": "🇹🇷", "Ekonomi": "💰", "Dünya": "🌍", "Teknoloji": "💻", "Spor": "⚽"}
 
 MODE = os.getenv("MODE", "daily")
@@ -76,16 +121,24 @@ def clean(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def fetch(urls, hours, limit=30):
+def read_feed(url):
+    """RSS'i tarayıcı gibi indirir (bazı siteler varsayılan okuyucuyu engelliyor)."""
+    r = requests.get(url, headers=FEED_HEADERS, timeout=20)
+    r.raise_for_status()
+    return feedparser.parse(r.content).entries
+
+
+def fetch(sources, hours, limit=30, seen=None):
     cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
-    items, seen = [], set()
-    for url in urls:
+    items = []
+    seen = seen if seen is not None else set()
+    for name, url in sources:
         try:
-            feed = feedparser.parse(url)
+            entries = read_feed(url)
         except Exception as e:
-            print(f"[uyarı] {url}: {e}")
+            print(f"[kaynak] {name} okunamadı ({url}): {str(e)[:80]}")
             continue
-        for e in feed.entries:
+        for e in entries:
             title = clean(e.get("title", ""))
             if not title or title.lower() in seen:
                 continue
@@ -93,13 +146,33 @@ def fetch(urls, hours, limit=30):
             if pub and datetime(*pub[:6], tzinfo=timezone.utc) < cutoff:
                 continue
             seen.add(title.lower())
-            items.append({"baslik": title, "ozet": clean(e.get("summary", ""))[:600]})
+            items.append({"kaynak": name, "baslik": title,
+                          "ozet": clean(e.get("summary", "") or e.get("description", ""))[:600]})
     return items[:limit]
 
 
 def collect(hours):
-    news = {c: fetch(u, hours) for c, u in CATEGORIES.items()}
-    return {c: i for c, i in news.items() if i}
+    seen = set()
+    news = {c: fetch(src, hours, seen=seen) for c, src in SOURCES.items()}
+    for c, src in BACKUP.items():       # ajanslardan az haber geldiyse yedek kaynaklarla tamamla
+        if len(news.get(c, [])) < MIN_PER_CATEGORY:
+            news[c] = news.get(c, []) + fetch(src, hours, seen=seen)
+    news = {c: i for c, i in news.items() if i}
+    print("[kaynak] toplanan:", {c: len(i) for c, i in news.items()},
+          "| kaynaklar:", sorted({x["kaynak"] for i in news.values() for x in i}))
+    return news
+
+
+def test_sources():
+    """mode=kaynak: her RSS adresini dener, kaç haber geldiğini yazar."""
+    print("=== KAYNAK TESTİ ===")
+    for cat, src in list(SOURCES.items()) + [("Yedek " + c, s_) for c, s_ in BACKUP.items()]:
+        for name, url in src:
+            try:
+                n = len(read_feed(url))
+                print(f"{'✅' if n else '⚠️'} {cat:14} {name:10} {n:3} haber  {url}")
+            except Exception as e:
+                print(f"❌ {cat:14} {name:10}   -        {url}  ({str(e)[:60]})")
 
 
 # ---------------------------------------------------------------------------
@@ -137,7 +210,7 @@ def ask_claude(prompt):
 
 def summarize_flash(news):
     prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için EN ÖNEMLİ {FLASH_ITEMS}
-haberi seç (kategori fark etmez) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
+haberi seç (kategori fark etmez; aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
 {RULES}
 Ayrıca "kartlar" alanında maddelerle AYNI SIRAYLA her haber için görsel kart bilgisi ver:
 en fazla 70 karakterlik çarpıcı ama tarafsız bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
@@ -159,9 +232,11 @@ Haberler:
 
 
 def summarize_daily(news):
-    counts = {c: n for c, n in DAILY_ITEMS.items() if c in news}
+    counts = {c: n for c, n in DAILY_ITEMS.items() if c in news or "Karışık" in news}
     prompt = f"""Bugünün haberleri kategorilere ayrılmış olarak aşağıda. Her kategori için
-günün en önemli haberlerini seç. Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
+günün en önemli haberlerini seç. "Karışık" altındaki haberleri konusuna göre uygun kategoriye
+(Gündem/Ekonomi/Dünya/Teknoloji/Spor) yerleştir; çıktıda "Karışık" diye kategori olmasın.
+Aynı olayı farklı ajanslardan gelse de tek madde olarak yaz. Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
 Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, rakam).
 {RULES}
 Ayrıca günün EN ÖNEMLİ 5 haberi için (önem sırasına göre, farklı kategorilerden olabilir) görsel kart bilgisi ver:
@@ -587,6 +662,9 @@ def instagram_daily(res, tags):
 
 
 def main():
+    if MODE == "kaynak":
+        test_sources()
+        return
     images = []
     if MODE == "flash":
         news = collect(FLASH_WINDOW_HOURS)
@@ -604,6 +682,8 @@ def main():
         if not news:
             sys.exit("Haber bulunamadı.")
         res = summarize_daily(news)
+        oz = res.get("ozet", {})
+        res["ozet"] = {c: oz[c] for c in DAILY_ITEMS if oz.get(c)}   # sabit sıra, "Karışık" yok
         tweets = build_daily(res["ozet"], clean_tags(res.get("etiketler")))
         card = os.path.join(HERE, "gunun_ozeti.png")
         brand.make_daily_card(card, NOW)
