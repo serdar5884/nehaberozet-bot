@@ -346,9 +346,49 @@ def _pick(hits):
     return hits[NOW.day % min(len(hits), 5)] if hits else None
 
 
+GENERIC = {"photo", "image", "picture", "background", "people", "person", "with", "from", "and",
+           "the", "news", "scene", "view", "close", "closeup", "numbers", "number"}
+
+
+def _keywords(query):
+    """Aramanın anlamlı kelimeleri (Türkiye ve genel kelimeler hariç)."""
+    out = []
+    for w in re.findall(r"[a-zA-Z]+", query.lower()):
+        if len(w) >= 3 and w not in GENERIC and w not in TR_WORDS:
+            out.append(w)
+    return out
+
+
+def _relevant(h, query):
+    """Fotoğraf etiketleri aramanın asıl konusuyla ilgili mi? (en az bir anlamlı kelime eşleşmeli)
+    Tek kelimelik ortak eşleşmeler (ör. 'balls' -> voleybol topu) yetmesin diye, kelime 2+ ise
+    en az 2 kelime ya da ilk (ana) kelime eşleşmeli."""
+    kws = _keywords(query)
+    if not kws:
+        return True
+    tags = [t.strip() for t in h.get("tags", "").lower().split(",") if t.strip()]
+    toks = set(tags)
+    for t in tags:
+        toks.update(t.split())
+    def hit(w):   # tam, tekil/çoğul ya da kök eşleşmesi (wreckage ~ wreck, collision ~ collide değil)
+        if w in toks or w.rstrip("s") in toks or (w + "s") in toks:
+            return True
+        return any(len(t) >= 4 and len(w) >= 4 and (w.startswith(t) or t.startswith(w)) for t in toks)
+    matched = [w for w in kws if hit(w)]
+    if len(kws) == 1:
+        return bool(matched)
+    return len(matched) >= 2 or hit(kws[0])
+
+
+def _without_tr(query):
+    return " ".join(w for w in query.split() if w.lower() not in TR_WORDS) or query
+
+
 def stock_photo(query, idx, turkiye=False, fallback=""):
-    """Telifsiz stok fotoğraf (Pixabay). Türkiye haberlerinde yabancı ülke izi taşıyan
-    fotoğrafları (yabancı polis, bayrak, şehir) eler; uygun yoksa nötr yedek aramayı kullanır."""
+    """Telifsiz stok fotoğraf (Pixabay).
+    - Fotoğraf etiketleri haberin konusuyla ilgili olmalı (alakasız fotoğraf seçilmez)
+    - Türkiye haberlerinde yabancı ülke izi (yabancı polis, bayrak, şehir) taşıyanlar elenir
+    - Uygun yoksa nötr yedek arama, o da yoksa sarı desenli kart"""
     if not query:
         print("[foto] Claude görsel anahtar kelimesi vermedi")
         return None
@@ -357,26 +397,29 @@ def stock_photo(query, idx, turkiye=False, fallback=""):
         return None
     try:
         print(f"[foto] Pixabay: '{query}' (Türkiye: {turkiye})")
-        hits = _pixabay(query)
+        choice = None
         if turkiye:
-            safe = [h for h in hits if not _has(h, FOREIGN_WORDS)]
-            tr = [h for h in safe if _has(h, TR_WORDS)]
-            # 1) Türkiye etiketli fotoğraf  2) üniforma/bayrak içermeyen fotoğraf  3) nötr yedek arama
-            choice = _pick(tr) or _pick([h for h in safe if not _has(h, UNIFORM_WORDS)])
-            if not choice and fallback:
-                print(f"[foto] uygun Türkiye fotoğrafı yok -> yedek arama: '{fallback}'")
-                fb = _pixabay(fallback)
-                choice = _pick([h for h in fb if not _has(h, FOREIGN_WORDS + UNIFORM_WORDS)])
+            hits = [h for h in _pixabay(query) if _relevant(h, query) and not _has(h, FOREIGN_WORDS)]
+            choice = _pick([h for h in hits if _has(h, TR_WORDS)])          # 1) Türkiye etiketli
+            if not choice:                                                  # 2) ülkesiz, üniformasız
+                q2 = _without_tr(query)
+                hits2 = [h for h in _pixabay(q2) if _relevant(h, q2)
+                         and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS)]
+                choice = _pick(hits + hits2 if not hits else [h for h in hits
+                                                               if not _has(h, UNIFORM_WORDS)] + hits2)
+            if not choice and fallback:                                     # 3) nötr yedek
+                print(f"[foto] uygun fotoğraf yok -> yedek arama: '{fallback}'")
+                choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback)
+                                and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS)])
         else:
-            choice = _pick(hits)
+            choice = _pick([h for h in _pixabay(query) if _relevant(h, query)])
             if not choice and fallback:
-                choice = _pick(_pixabay(fallback))
-        if not choice:   # son çare: ilk kelimeyle
-            choice = _pick(_pixabay(query.split()[0]))
+                print(f"[foto] uygun fotoğraf yok -> yedek arama: '{fallback}'")
+                choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback)])
         if choice:
             print(f"[foto] seçilen fotoğraf etiketleri: {choice.get('tags', '')}")
             return _download(choice["largeImageURL"], idx)
-        print("[foto] uygun fotoğraf bulunamadı -> sarı desenli kart")
+        print("[foto] habere uygun fotoğraf bulunamadı -> sarı desenli kart")
     except Exception as e:
         print(f"[uyarı] fotoğraf bulunamadı ({query}): {e}")
     return None
