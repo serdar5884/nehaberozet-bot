@@ -179,12 +179,37 @@ Sadece verilen bilgiyi kullan; yorum, tahmin, abartı ekleme. Aynı olayı tekra
 Link, hashtag, emoji kullanma. Cümleler "-dı/-di, -acak" gibi haber kipiyle bitsin."""
 
 
-def ask_claude(prompt):
+def ask_claude(prompt, tries=3):
+    """Claude'dan JSON cevap alır. Cevap boş/yarım gelirse (ör. uzunluk sınırı) tekrar dener."""
     client = Anthropic()
-    msg = client.messages.create(model=MODEL, max_tokens=8000,
-                                 messages=[{"role": "user", "content": prompt}])
-    text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
-    return json.loads(re.search(r"[\[{].*[\]}]", text, re.S).group(0))
+    last = ""
+    for attempt in range(1, tries + 1):
+        try:
+            msg = client.messages.create(model=MODEL, max_tokens=16000,
+                                         messages=[{"role": "user", "content": prompt}])
+        except Exception as e:
+            print(f"[claude] istek hatası (deneme {attempt}): {e}")
+            time.sleep(5 * attempt)
+            continue
+        text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+        m = re.search(r"[\[{].*[\]}]", text, re.S)
+        if m:
+            try:
+                return json.loads(m.group(0))
+            except json.JSONDecodeError as e:
+                last = f"JSON bozuk: {e}"
+        else:
+            last = "cevapta JSON yok"
+        print(f"[claude] geçersiz cevap (deneme {attempt}): {last} | durma sebebi: "
+              f"{getattr(msg, 'stop_reason', '?')} | metin başı: {text[:150]!r}")
+        time.sleep(3)
+    raise RuntimeError(f"Claude {tries} denemede geçerli cevap vermedi ({last})")
+
+
+def _compact(news, per_cat=15, chars=300):
+    """Claude'a giden haber listesini kısaltır (çok uzun girdi cevabı bozabiliyor)."""
+    return {c: [{"kaynak": x.get("kaynak", ""), "baslik": x["baslik"], "ozet": x.get("ozet", "")[:chars]}
+                for x in items[:per_cat]] for c, items in news.items()}
 
 
 def summarize_flash(news):
@@ -211,6 +236,7 @@ Haberler:
 
 
 def summarize_daily(news):
+    news = _compact(news)
     counts = {c: n for c, n in DAILY_ITEMS.items() if c in news or "Karışık" in news}
     prompt = f"""Bugünün haberleri kategorilere ayrılmış olarak aşağıda. Her kategori için
 günün en önemli haberlerini seç. "Karışık" altındaki haberleri konusuna göre uygun kategoriye
@@ -674,7 +700,7 @@ def main():
     images = []
     if MODE == "flash":
         news = collect(FLASH_WINDOW_HOURS)
-        flat = [x for items in news.values() for x in items][:60]
+        flat = [x for items in _compact(news, per_cat=10).values() for x in items][:45]
         if not flat:
             sys.exit("Haber bulunamadı.")
         res = summarize_flash(flat)
