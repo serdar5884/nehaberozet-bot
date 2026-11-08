@@ -175,7 +175,8 @@ def _cover(photo, W, H, top_bias=False):
     return photo.crop((x, y, x + W, y + H))
 
 
-def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675), credit=None):
+def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675), credit=None,
+                       stock=False):
     """Üstte haber fotoğrafı (yoksa sarı desen), altta sarı bant üzerinde manşet."""
     W, H = size
     img = Image.new("RGB", (W, H), BG)
@@ -244,6 +245,17 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
     fh = font("ExtraBold", int(footer_h * .34))
     d.text((W - pad - d.textlength(HANDLE, font=fh), fy + (footer_h - fh.size) // 2 - 3),
            HANDLE, font=fh, fill=BG)
+    if stock and photo_path and not credit:   # küçük, yarı saydam "Temsili" notu (fotoğrafın sağ üst köşesi)
+        fs = font("SemiBold", max(12, int(H * .017)))
+        t = "Temsili"
+        tw = d.textlength(t, font=fs)
+        ov = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        x1, y1 = W - tw - 22, 10
+        od.rounded_rectangle([x1, y1, W - 10, y1 + fs.size + 10], 6, fill=(0, 0, 0, 90))
+        od.text((x1 + 6, y1 + 3), t, font=fs, fill=(255, 255, 255, 200))
+        img.paste(Image.alpha_composite(img.convert("RGBA"), ov).convert("RGB"))
+        d = ImageDraw.Draw(img)
     if credit:  # Wikimedia lisansı gereği fotoğraf sahibi + lisans
         fc = font("Bold", max(14, int(H * .026)))
         t = credit if len(credit) <= 70 else credit[:67] + "..."

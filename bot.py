@@ -105,6 +105,19 @@ def collect(hours):
 # ---------------------------------------------------------------------------
 # 2) CLAUDE İLE ÖZETLE
 # ---------------------------------------------------------------------------
+GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
+- "gorsel": stok fotoğraf sitesinde aranacak 2-5 kelimelik SOMUT İngilizce arama. Olayın kendisini
+  anlatsın: "truck bus collision highway", "collapsed building rescue team", "central bank building",
+  "stock market screen", "football stadium crowd". Kişi adı yazma.
+- "turkiye": haber Türkiye'de geçiyorsa true, yurt dışındaysa false.
+- Türkiye haberlerinde "gorsel" aramasına mümkünse Türkiye'ye özgü bir öğe ekle
+  ("Istanbul", "Turkish", "Turkey") ve yabancı ülkeyi ele veren konulardan kaçın
+  (yabancı polis/asker üniforması, yabancı plaka/bayrak/tabela).
+- "gorsel_yedek": insan ve üniforma içermeyen, hiçbir ülkeyi belli etmeyen nötr bir arama
+  (ör. "ambulance lights night", "wet asphalt road night", "gavel courtroom", "rescue rubble dust",
+  "money coins chart"). Uygun Türkiye fotoğrafı bulunamazsa bu kullanılır."""
+
+
 RULES = """Kurallar: Türkçe, tarafsız, haber ajansı dili.
 Her madde okurun haberi linke tıklamadan anlayacağı kadar DETAYLI olsun:
 kim/ne, nerede, varsa rakam (oran, tutar, kişi sayısı, skor) ve neden ya da sonucu yaz.
@@ -126,16 +139,17 @@ haberi seç (kategori fark etmez) ve her birini en fazla {FLASH_CHARS} karakterl
 {RULES}
 Ayrıca "kartlar" alanında maddelerle AYNI SIRAYLA her haber için görsel kart bilgisi ver:
 en fazla 70 karakterlik çarpıcı ama tarafsız bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
-1-3 kelimelik İNGİLİZCE genel bir anahtar kelime (kişi adı değil; ör. "central bank", "earthquake rubble").
+görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
 Haberin ana öznesi tanınmış GERÇEK bir kişiyse (siyasetçi, sporcu, sanatçı, iş insanı) "kisi" alanına
 adını Vikipedi'deki gibi tam yaz (ör. "Santiago Peña", "Cristiano Ronaldo"); değilse "" bırak.
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "" olmalı.
+{GÖRSEL_KURALLARI}
 Ayrıca "etiketler" alanına bu haberlere uygun EN FAZLA 2 Türkçe hashtag yaz:
 biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin öne çıkan yeri/konusu/kişisi
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
 mağdur isimlerini etiket yapma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_yedek": "...", "turkiye": true, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -149,13 +163,14 @@ günün en önemli haberlerini seç. Kategori başına madde sayısı: {json.dum
 Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, rakam).
 {RULES}
 Ayrıca günün EN ÖNEMLİ 5 haberi için (önem sırasına göre, farklı kategorilerden olabilir) görsel kart bilgisi ver:
-en fazla 70 karakterlik manşet, kategori ve stok fotoğraf için 1-3 kelimelik İNGİLİZCE genel anahtar kelime.
+en fazla 70 karakterlik manşet, kategori ve görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
 Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
+{GÖRSEL_KURALLARI}
 SADECE JSON döndür:
 {{"etiketler": ["#...", "#..."],
   "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
-  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "kisi": ""}}, ...]}}
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_yedek": "...", "turkiye": true, "kisi": ""}}, ...]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -299,43 +314,69 @@ def _download(url, idx):
     return path
 
 
-def stock_photo(query, idx):
-    """Telifsiz stok fotoğraf indirir (Pixabay; varsa Pexels).
-    Anahtar yoksa ya da bulunamazsa None -> kart sarı desenli olur."""
+TR_WORDS = ("turkey", "turkish", "türkiye", "istanbul", "ankara", "izmir", "antalya", "bosphorus",
+            "anatolia", "cappadocia", "trabzon", "bursa", "konya", "erzurum", "turkish flag")
+FOREIGN_WORDS = ("usa", "america", "american", "sheriff", "nypd", "fbi", "uk", "british", "london",
+                 "england", "germany", "german", "polizei", "france", "french", "paris", "italy",
+                 "spain", "india", "russia", "china", "japan", "korea", "mexico", "brazil", "canada",
+                 "australia", "new york", "california", "texas", "europe", "eu", "netherlands",
+                 "poland", "ukraine", "israel", "iran", "egypt", "dubai", "thailand")
+UNIFORM_WORDS = ("police", "policeman", "cop", "officer", "army", "soldier", "military", "firefighter",
+                 "fireman", "flag", "license plate", "patrol")
+
+
+def _pixabay(query, n=20):
+    r = requests.get("https://pixabay.com/api/", timeout=20, params={
+        "key": PIXABAY_KEY, "q": query, "image_type": "photo", "orientation": "horizontal",
+        "safesearch": "true", "per_page": n, "order": "popular"})
+    return r.json().get("hits", []) if r.ok else []
+
+
+def _has(h, words):
+    """Pixabay etiketlerinde (virgülle ayrılmış) kelime ya da ifade geçiyor mu? Tam kelime eşleşmesi."""
+    tags = [t.strip() for t in h.get("tags", "").lower().split(",") if t.strip()]
+    toks = set(tags)
+    for t in tags:
+        toks.update(t.split())
+    return any(w in toks for w in words)
+
+
+def _pick(hits):
+    hits = [h for h in hits if h.get("largeImageURL")]
+    return hits[NOW.day % min(len(hits), 5)] if hits else None
+
+
+def stock_photo(query, idx, turkiye=False, fallback=""):
+    """Telifsiz stok fotoğraf (Pixabay). Türkiye haberlerinde yabancı ülke izi taşıyan
+    fotoğrafları (yabancı polis, bayrak, şehir) eler; uygun yoksa nötr yedek aramayı kullanır."""
     if not query:
         print("[foto] Claude görsel anahtar kelimesi vermedi")
         return None
-    if not PIXABAY_KEY and not PEXELS_KEY:
+    if not PIXABAY_KEY:
         print("[foto] PIXABAY_API_KEY bulunamadı -> GitHub Secrets'ı kontrol et")
         return None
     try:
-        if PIXABAY_KEY:
-            print(f"[foto] Pixabay'de aranıyor: '{query}'")
-            r = requests.get("https://pixabay.com/api/",
-                             params={"key": PIXABAY_KEY, "q": query, "image_type": "photo",
-                                     "orientation": "horizontal", "safesearch": "true",
-                                     "per_page": 5, "lang": "en"}, timeout=20)
-            r.raise_for_status()
-            hits = r.json().get("hits", [])
-            if not hits:   # bulunamazsa ilk kelimeyle tekrar dene
-                short = query.split()[0]
-                r = requests.get("https://pixabay.com/api/",
-                                 params={"key": PIXABAY_KEY, "q": short, "image_type": "photo",
-                                         "orientation": "horizontal", "safesearch": "true",
-                                         "per_page": 5}, timeout=20)
-                hits = r.json().get("hits", []) if r.ok else []
-            print(f"[foto] Pixabay sonuç sayısı: {len(hits)}")
-            if hits:
-                return _download(hits[NOW.day % len(hits)]["largeImageURL"], idx)
-        if PEXELS_KEY:
-            r = requests.get("https://api.pexels.com/v1/search",
-                             headers={"Authorization": PEXELS_KEY},
-                             params={"query": query, "per_page": 5, "orientation": "landscape"},
-                             timeout=20)
-            r.raise_for_status()
-            photos = r.json().get("photos", [])
-            if photos:
-                return _download(photos[NOW.day % len(photos)]["src"]["large"], idx)
+        print(f"[foto] Pixabay: '{query}' (Türkiye: {turkiye})")
+        hits = _pixabay(query)
+        if turkiye:
+            safe = [h for h in hits if not _has(h, FOREIGN_WORDS)]
+            tr = [h for h in safe if _has(h, TR_WORDS)]
+            # 1) Türkiye etiketli fotoğraf  2) üniforma/bayrak içermeyen fotoğraf  3) nötr yedek arama
+            choice = _pick(tr) or _pick([h for h in safe if not _has(h, UNIFORM_WORDS)])
+            if not choice and fallback:
+                print(f"[foto] uygun Türkiye fotoğrafı yok -> yedek arama: '{fallback}'")
+                fb = _pixabay(fallback)
+                choice = _pick([h for h in fb if not _has(h, FOREIGN_WORDS + UNIFORM_WORDS)])
+        else:
+            choice = _pick(hits)
+            if not choice and fallback:
+                choice = _pick(_pixabay(fallback))
+        if not choice:   # son çare: ilk kelimeyle
+            choice = _pick(_pixabay(query.split()[0]))
+        if choice:
+            print(f"[foto] seçilen fotoğraf etiketleri: {choice.get('tags', '')}")
+            return _download(choice["largeImageURL"], idx)
+        print("[foto] uygun fotoğraf bulunamadı -> sarı desenli kart")
     except Exception as e:
         print(f"[uyarı] fotoğraf bulunamadı ({query}): {e}")
     return None
@@ -412,7 +453,8 @@ def _photo_for(m, idx):
         if photo:
             _PHOTO_CACHE[key] = (photo, credit, False)
         else:
-            _PHOTO_CACHE[key] = (stock_photo(m.get("gorsel", ""), idx), None, True)
+            _PHOTO_CACHE[key] = (stock_photo(m.get("gorsel", ""), idx, bool(m.get("turkiye")),
+                                             m.get("gorsel_yedek", "")), None, True)
     return _PHOTO_CACHE[key]
 
 
@@ -420,9 +462,8 @@ def headline_card(m, idx, size, ext="png"):
     """Önce kişinin gerçek fotoğrafı (Wikimedia), yoksa Pixabay (temsili), o da yoksa sarı desen."""
     path = os.path.join(HERE, f"_manset{idx}.{ext}")
     photo, credit, stock = _photo_for(m, idx)
-    label = credit or ("Temsili görsel" if (photo and stock) else None)
     brand.make_headline_card(path, m.get("kategori", "Gündem"), m.get("baslik", ""),
-                             photo, size=size, credit=label)
+                             photo, size=size, credit=credit, stock=stock)
     if credit:
         CREDITS.append(credit)
     return path
