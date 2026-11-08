@@ -46,38 +46,14 @@ SOURCES = {
     "Gündem": [
         ("AA", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
         ("AA", "https://www.aa.com.tr/tr/rss/default?cat=politika"),
-        ("İHA", "https://www.iha.com.tr/rss/gundem"),
-        ("DHA", "https://www.dha.com.tr/rss/gundem"),
-        ("ANKA", "https://ankahaber.net/rss/gundem"),
     ],
-    "Ekonomi": [
-        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=ekonomi"),
-        ("İHA", "https://www.iha.com.tr/rss/ekonomi"),
-        ("DHA", "https://www.dha.com.tr/rss/ekonomi"),
-        ("ANKA", "https://ankahaber.net/rss/ekonomi"),
-    ],
-    "Dünya": [
-        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=dunya"),
-        ("İHA", "https://www.iha.com.tr/rss/dunya"),
-        ("DHA", "https://www.dha.com.tr/rss/dunya"),
-        ("ANKA", "https://ankahaber.net/rss/dunya"),
-    ],
-    "Teknoloji": [
-        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=bilim-teknoloji"),
-        ("İHA", "https://www.iha.com.tr/rss/teknoloji"),
-        ("DHA", "https://www.dha.com.tr/rss/teknoloji"),
-    ],
-    "Spor": [
-        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=spor"),
-        ("İHA", "https://www.iha.com.tr/rss/spor"),
-        ("DHA", "https://www.dha.com.tr/rss/spor"),
-        ("ANKA", "https://ankahaber.net/rss/spor"),
-    ],
-    "Karışık": [   # kategorisiz genel akışlar
+    "Ekonomi": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=ekonomi")],
+    "Dünya": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=dunya")],
+    "Teknoloji": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=bilim-teknoloji")],
+    "Spor": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=spor")],
+    "Karışık": [   # kategorisiz genel akışlar (Claude kategorilere dağıtır)
         ("İHA", "https://www.iha.com.tr/rss"),
-        ("DHA", "https://www.dha.com.tr/rss"),
-        ("ANKA", "https://ankahaber.net/rss"),
-        ("ANKA", "https://ankahaber.net/rss.xml"),
+        # DHA / ANKA: doğru RSS adresleri bulununca buraya eklenecek
     ],
 }
 # Ajanslardan yeterli haber gelmezse kullanılacak yedek kaynaklar
@@ -396,13 +372,19 @@ def _download(url, idx):
 
 TR_WORDS = ("turkey", "turkish", "türkiye", "istanbul", "ankara", "izmir", "antalya", "bosphorus",
             "anatolia", "cappadocia", "trabzon", "bursa", "konya", "erzurum", "turkish flag")
-FOREIGN_WORDS = ("usa", "america", "american", "sheriff", "nypd", "fbi", "uk", "british", "london",
+FOREIGN_WORDS = ("czech", "switzerland", "swiss", "austria", "glarus", "sweden", "norway", "denmark",
+                 "finland", "belgium", "portugal", "greece", "hungary", "romania", "bulgaria",
+                 "usa", "america", "american", "sheriff", "nypd", "fbi", "uk", "british", "london",
                  "england", "germany", "german", "polizei", "france", "french", "paris", "italy",
                  "spain", "india", "russia", "china", "japan", "korea", "mexico", "brazil", "canada",
                  "australia", "new york", "california", "texas", "europe", "eu", "netherlands",
                  "poland", "ukraine", "israel", "iran", "egypt", "dubai", "thailand")
 UNREAL_WORDS = ("fantasy", "fairytale", "fairy", "illustration", "cartoon", "drawing", "digital art",
-                "render", "3d", "anime", "surreal", "magic", "mystical", "ai generated", "artificial intelligence")
+                "render", "3d", "anime", "surreal", "magic", "mystical", "ai generated", "artificial intelligence",
+                # gerçek haber fotoğrafı olmayanlar: duvar kâğıdı, doku, gösteri, tatbikat, maket, oyuncak
+                "wallpaper", "background", "backgrounds", "texture", "pattern", "desktop", "airshow",
+                "air show", "exercise", "drill", "demo", "demonstration", "museum", "toy", "toys", "model",
+                "miniature", "lego", "figurine", "costume", "cosplay", "film set", "movie")
 LEISURE_WORDS = ("leisure", "vacation", "holiday", "camping", "travel", "tourism", "tourist",
                  "relax", "relaxation", "resort", "beach", "picnic", "hiking", "wedding", "party",
                  "celebration", "fun", "happy", "smile", "romantic", "cute", "sea of clouds", "landscape",
@@ -445,7 +427,7 @@ def _keywords(query):
     return out
 
 
-def _relevant(h, query):
+def _relevant(h, query, strict=False):
     """Fotoğraf etiketleri aramanın asıl konusuyla ilgili mi? (en az bir anlamlı kelime eşleşmeli)
     Tek kelimelik ortak eşleşmeler (ör. 'balls' -> voleybol topu) yetmesin diye, kelime 2+ ise
     en az 2 kelime ya da ilk (ana) kelime eşleşmeli."""
@@ -463,6 +445,8 @@ def _relevant(h, query):
     matched = [w for w in kws if hit(w)]
     if len(kws) == 1:
         return bool(matched)
+    if strict:                       # yedek aramada: en az 2 kelime eşleşmeli
+        return len(matched) >= 2
     return len(matched) >= 2 or hit(kws[0])
 
 
@@ -500,13 +484,14 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
                                                                if not _has(h, UNIFORM_WORDS)] + hits2)
             if not choice and fallback:                                     # 3) nötr yedek
                 print(f"[foto] uygun fotoğraf yok -> yedek arama: '{fallback}'")
-                choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback)
+                choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback, strict=True)
                                 and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS + bad)])
         else:
             choice = _pick([h for h in _pixabay(query) if rel(h, query)])
             if not choice and fallback:
                 print(f"[foto] uygun fotoğraf yok -> yedek arama: '{fallback}'")
-                choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback) and not _has(h, bad)])
+                choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback, strict=True)
+                                and not _has(h, FOREIGN_WORDS + bad)])   # yedek görsel ülke belli etmesin
         if choice:
             print(f"[foto] seçilen fotoğraf etiketleri: {choice.get('tags', '')}")
             return _download(choice["largeImageURL"], idx)
