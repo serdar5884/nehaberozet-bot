@@ -87,6 +87,7 @@ TWEET_LIMIT = 280
 
 TR_TZ = timezone(timedelta(hours=3))
 NOW = datetime.now(TR_TZ)
+HISTORY = []   # main() içinde doldurulur
 
 
 # ---------------------------------------------------------------------------
@@ -104,9 +105,39 @@ def read_feed(url):
     return feedparser.parse(r.content).entries
 
 
+def parse_date(e):
+    """RSS tarihini her biçimde okumaya çalışır (RFC-822, ISO, '09.11.2026 08:12'). UTC döner."""
+    for k in ("published_parsed", "updated_parsed", "created_parsed"):
+        t = e.get(k)
+        if t:
+            return datetime(*t[:6], tzinfo=timezone.utc)
+    raw = e.get("published") or e.get("updated") or e.get("pubdate") or e.get("dc_date") or ""
+    raw = raw.strip()
+    if not raw:
+        return None
+    try:
+        from email.utils import parsedate_to_datetime
+        d = parsedate_to_datetime(raw)
+        return (d if d.tzinfo else d.replace(tzinfo=TR_TZ)).astimezone(timezone.utc)
+    except Exception:
+        pass
+    try:
+        d = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return (d if d.tzinfo else d.replace(tzinfo=TR_TZ)).astimezone(timezone.utc)
+    except Exception:
+        pass
+    m = re.search(r"(\d{1,2})[./](\d{1,2})[./](\d{4})\D+(\d{1,2}):(\d{2})", raw)
+    if m:
+        dd, mm, yy, hh, mi = map(int, m.groups())
+        return datetime(yy, mm, dd, hh, mi, tzinfo=TR_TZ).astimezone(timezone.utc)
+    return None
+
+
 def fetch(sources, hours, limit=30, seen=None):
+    """Sadece son `hours` saatteki haberler; en yeni en üstte. Tarihi okunamayan haberler
+    yalnızca hiç tarihli haber yoksa kullanılır (eski haber sızmasın)."""
     cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
-    items = []
+    dated, undated = [], []
     seen = seen if seen is not None else set()
     for name, url in sources:
         try:
@@ -114,16 +145,31 @@ def fetch(sources, hours, limit=30, seen=None):
         except Exception as e:
             print(f"[kaynak] {name} okunamadı ({url}): {str(e)[:80]}")
             continue
+        n_old = n_nodate = 0
         for e in entries:
             title = clean(e.get("title", ""))
             if not title or title.lower() in seen:
                 continue
-            pub = e.get("published_parsed") or e.get("updated_parsed")
-            if pub and datetime(*pub[:6], tzinfo=timezone.utc) < cutoff:
+            dt = parse_date(e)
+            if dt and dt < cutoff:
+                n_old += 1
                 continue
+            item = {"kaynak": name, "baslik": title,
+                    "ozet": clean(e.get("summary", "") or e.get("description", ""))[:600]}
+            if dt:
+                item["saat"] = dt.astimezone(TR_TZ).strftime("%d.%m %H:%M")
+                item["_dt"] = dt
+                dated.append(item)
+            else:
+                n_nodate += 1
+                undated.append(item)
             seen.add(title.lower())
-            items.append({"kaynak": name, "baslik": title,
-                          "ozet": clean(e.get("summary", "") or e.get("description", ""))[:600]})
+        if n_nodate:
+            print(f"[kaynak] {name}: {n_nodate} haberin tarihi okunamadı ({url})")
+    dated.sort(key=lambda x: x["_dt"], reverse=True)
+    for x in dated:
+        x.pop("_dt", None)
+    items = dated if dated else undated[:10]
     return items[:limit]
 
 
@@ -212,6 +258,32 @@ def _compact(news, per_cat=15, chars=300):
                 for x in items[:per_cat]] for c, items in news.items()}
 
 
+HISTORY_FILE = os.path.join(HERE, "gecmis.json")
+HISTORY_HOURS = 30
+
+
+def load_history():
+    """Son 30 saatte paylaşılan haber başlıkları (GitHub Actions önbelleğinde saklanır)."""
+    try:
+        with open(HISTORY_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        cut = (datetime.now(timezone.utc) - timedelta(hours=HISTORY_HOURS)).timestamp()
+        return [h for h in data if h.get("t", 0) > cut]
+    except Exception:
+        return []
+
+
+def save_history(history, new_items):
+    now = datetime.now(timezone.utc).timestamp()
+    history = history + [{"t": now, "h": x} for x in new_items if x]
+    try:
+        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(history[-200:], f, ensure_ascii=False)
+        print(f"[geçmiş] {len(new_items)} haber kaydedildi (toplam {len(history)})")
+    except Exception as e:
+        print(f"[geçmiş] kaydedilemedi: {e}")
+
+
 def summarize_flash(news):
     prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için {FLASH_ITEMS} haber seç
 (aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
@@ -223,6 +295,13 @@ SEÇİM KURALLARI:
   merak uyandıran ilginç haberler. Rutin tören, ziyaret, kutlama ve protokol haberlerini seçme.
 - Sıralama: en çarpıcı haber en üstte (ilk tweet ve ilk kart o olur).
 - Dikkat çekici olsun ama abartma, tık tuzağı yapma, haberde olmayan bilgi ekleme.
+- Haberlerin "saat" alanına bak: EN YENİ haberleri tercih et.
+- Aşağıdaki DAHA ÖNCE PAYLAŞILANLAR listesindeki olayları TEKRAR SEÇME. Aynı olayda gerçekten
+  önemli YENİ bir gelişme varsa (ölü sayısı arttı, zanlı yakalandı, karar açıklandı) seçebilirsin;
+  o zaman maddede sadece yeni gelişmeyi yaz.
+
+DAHA ÖNCE PAYLAŞILANLAR:
+{json.dumps([h["h"] for h in HISTORY], ensure_ascii=False) if HISTORY else "(yok)"}
 {RULES}
 Ayrıca "kartlar" alanında maddelerle AYNI SIRAYLA her haber için görsel kart bilgisi ver:
 en fazla 70 karakterlik çarpıcı ama tarafsız bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
@@ -715,6 +794,9 @@ def main():
     if MODE == "kaynak":
         test_sources()
         return
+    global HISTORY
+    HISTORY = load_history()
+    print(f"[geçmiş] son {HISTORY_HOURS} saatte paylaşılan {len(HISTORY)} haber yüklendi")
     images = []
     if MODE == "flash":
         news = collect(FLASH_WINDOW_HOURS)
@@ -756,7 +838,8 @@ def main():
             print(f"[insta] slaytlar hazırlanamadı: {e}")
 
     if DRY_RUN:
-        print("\nDRY_RUN açık: paylaşılmadı.")
+        print("\nDRY_RUN açık: paylaşılmadı. (geçmişe yazılmadı)")
+        save_history(HISTORY, [])
         return
 
     failed = []
@@ -776,6 +859,10 @@ def main():
             failed.append("Instagram")
         if MODE == "daily":
             insta.refresh_token()
+    if MODE == "flash" and len(failed) < len([p for p in ("x", "instagram") if p in PLATFORMS]):
+        save_history(HISTORY, res.get("maddeler", []))      # en az bir platformda paylaşıldıysa
+    elif MODE == "daily":
+        save_history(HISTORY, [])                          # sadece eski kayıtları temizle
     if failed:
         sys.exit(f"Başarısız: {', '.join(failed)}")
 
