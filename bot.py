@@ -213,8 +213,16 @@ def _compact(news, per_cat=15, chars=300):
 
 
 def summarize_flash(news):
-    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için EN ÖNEMLİ {FLASH_ITEMS}
-haberi seç (kategori fark etmez; aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
+    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için {FLASH_ITEMS} haber seç
+(aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
+SEÇİM KURALLARI:
+- En az {FLASH_ITEMS - 1} haber TÜRKİYE ile ilgili olsun (Türkiye'de geçen ya da Türkiye'yi doğrudan
+  etkileyen). En fazla 1 dünya haberi olabilir; o da sadece çok büyük bir gelişmeyse.
+- En DİKKAT ÇEKİCİ haberleri seç: insanların hayatını doğrudan etkileyenler (zam, faiz, maaş, vergi,
+  okul tatili, trafik, hava, deprem), büyük olaylar, son dakika gelişmeler, büyük maç sonuçları,
+  merak uyandıran ilginç haberler. Rutin tören, ziyaret, kutlama ve protokol haberlerini seçme.
+- Sıralama: en çarpıcı haber en üstte (ilk tweet ve ilk kart o olur).
+- Dikkat çekici olsun ama abartma, tık tuzağı yapma, haberde olmayan bilgi ekleme.
 {RULES}
 Ayrıca "kartlar" alanında maddelerle AYNI SIRAYLA her haber için görsel kart bilgisi ver:
 en fazla 70 karakterlik çarpıcı ama tarafsız bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
@@ -383,7 +391,17 @@ def post(tweets, images=()):
         kw = {"text": t, "in_reply_to_tweet_id": reply_to}
         if i == 0 and media_ids:
             kw["media_ids"] = media_ids
-        reply_to = client.create_tweet(**kw).data["id"]
+        try:
+            reply_to = client.create_tweet(**kw).data["id"]
+        except Exception as e:
+            detail = getattr(e, "api_messages", None) or getattr(e, "api_errors", None) or ""
+            body = ""
+            if getattr(e, "response", None) is not None:
+                body = getattr(e.response, "text", "")[:300]
+            print(f"[X] {i + 1}. tweet gönderilemedi: {e} | ayrıntı: {detail} | yanıt: {body}")
+            if i > 0:
+                print("[X] flood'un ilk kısmı paylaşıldı, kalan tweetler atlandı")
+            raise
         print(f"[ok] paylaşıldı: https://x.com/i/status/{reply_to}")
         time.sleep(2)
 
