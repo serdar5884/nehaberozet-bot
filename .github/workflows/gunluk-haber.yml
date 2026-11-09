@@ -26,6 +26,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - name: Paylaşım geçmişini yükle
+        uses: actions/cache/restore@v4
+        with:
+          path: gecmis.json
+          key: gecmis-${{ github.run_id }}
+          restore-keys: gecmis-
       - name: Botu calistir
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -44,3 +50,10 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           PLATFORMS: ${{ github.event.inputs.platforms || 'x,instagram' }}
         run: python bot.py
+      - name: Paylaşım geçmişini kaydet
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: gecmis.json
+          key: gecmis-${{ github.run_id }}
