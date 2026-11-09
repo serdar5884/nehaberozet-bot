@@ -206,7 +206,13 @@ GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
   "stock market screen", "football stadium crowd". Kişi adı yazma.
 - "gorsel_ana": fotoğrafta MUTLAKA görünmesi gereken ana nesne, TEK İngilizce kelime
   (ör. "train", "lottery", "bank", "police", "earthquake", "stadium", "airplane"). Arama bunu içermeli.
+- "yer": haberin geçtiği BELİRLİ yer ya da yapı, Wikimedia'da aranabilecek İngilizce adıyla
+  (ör. "Gaza", "Deir al-Balah", "Istanbul", "Van Province", "Kahramanmaraş", "Grand National Assembly
+  of Turkey", "Galata Tower", "Rams Park"). Belirli bir yer yoksa (ör. genel ekonomi haberi) "".
 - "turkiye": haber Türkiye'de geçiyorsa true, yurt dışındaysa false.
+- Görsel aramalarında ASLA domuz, alkol/içki, bar, plaj/havuz ya da açık giyimli kişi çağrıştıran
+  kelime kullanma (haber bunlarla ilgili olsa bile nötr bir görsel seç: ör. "supermarket shelf",
+  "price tag", "city street").
 - "ciddi": haber ölüm, yaralanma, afet, kaza, saldırı, savaş, suç, insani kriz içeriyorsa true.
   Ciddi haberlerde "gorsel_ana" olayın acı yönünü anlatan nesne olsun (ör. "rubble", "flood",
   "refugee", "ambulance"); çadır, kamp, manzara gibi tatil çağrıştıran nesneler seçme.
@@ -316,7 +322,7 @@ biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin �
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
 mağdur isimlerini etiket yapma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -355,7 +361,7 @@ Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 SADECE JSON döndür:
 {{"etiketler": ["#...", "#..."],
   "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
-  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -538,11 +544,46 @@ UNIFORM_WORDS = ("police", "policeman", "cop", "officer", "army", "soldier", "mi
                  "fireman", "flag", "license plate", "patrol")
 
 
+# Hiçbir haberde kullanılmayacak içerik: domuz, alkol, açık giyim / müstehcenlik
+BANNED_WORDS = (
+    # domuz
+    "pig", "pigs", "piglet", "pork", "swine", "hog", "boar", "sow", "bacon", "ham", "salami",
+    "pepperoni", "prosciutto",
+    # alkol
+    "alcohol", "alcoholic", "beer", "beers", "wine", "wines", "whiskey", "whisky", "vodka", "rum",
+    "gin", "tequila", "liquor", "cocktail", "cocktails", "champagne", "raki", "rakı", "brandy",
+    "cognac", "brewery", "pub", "bar counter", "nightclub", "drunk", "cheers", "wineglass",
+    "wine glass", "beer bottle", "wine bottle",
+    # açık giyim / müstehcen
+    "bikini", "swimsuit", "swimwear", "bathing suit", "lingerie", "underwear", "bra", "panties",
+    "topless", "nude", "naked", "nudity", "sexy", "erotic", "sensual", "seductive", "cleavage",
+    "miniskirt", "bodysuit", "stripper", "striptease", "pin up", "pinup", "boudoir", "glamour")
+PEOPLE_WORDS = ("woman", "women", "girl", "girls", "lady", "female", "model", "people", "person")
+BEACH_WORDS = ("beach", "pool", "swimming", "sunbathing", "summer")
+
+
+def _tokens(text):
+    tags = [t.strip() for t in _fold(text).replace("|", ",").split(",") if t.strip()]
+    toks = set(tags)
+    for t in tags:
+        toks.update(t.split())
+    return toks
+
+
+def banned(text):
+    """Etiket/açıklamada yasak içerik var mı? (plaj/havuz + kadın/insan da elenir: açık giyim riski)"""
+    toks = _tokens(text)
+    if any(w in toks for w in BANNED_WORDS):
+        return True
+    return any(w in toks for w in BEACH_WORDS) and any(w in toks for w in PEOPLE_WORDS)
+
+
 def _pixabay(query, n=20):
     r = requests.get("https://pixabay.com/api/", timeout=20, params={
         "key": PIXABAY_KEY, "q": query, "image_type": "photo", "orientation": "horizontal",
         "safesearch": "true", "per_page": n, "order": "popular"})
-    return r.json().get("hits", []) if r.ok else []
+    hits = r.json().get("hits", []) if r.ok else []
+    return [h for h in hits if not banned(h.get("tags", ""))]
 
 
 def _has(h, words):
@@ -655,6 +696,109 @@ def _strip_html(t):
     return re.sub(r"<[^>]+>", "", t or "").strip()
 
 
+def _wiki_download(info, path):
+    """Commons görselini indirir (standart küçük resim, olmazsa orijinal), gerçekten resim mi doğrular."""
+    for url in [u for u in (info.get("thumburl"), info.get("url")) if u]:
+        r = None
+        for attempt in range(2):
+            r = requests.get(url, headers=WIKI_HEADERS, timeout=40)
+            if r.status_code == 429:          # Wikimedia hız sınırı: kısa bekle, tekrar dene
+                time.sleep(3)
+                continue
+            break
+        ctype = r.headers.get("Content-Type", "")
+        if r.ok and ctype.startswith("image/") and "svg" not in ctype:
+            with open(path, "wb") as f:
+                f.write(r.content)
+            try:
+                from PIL import Image
+                with Image.open(path) as im:
+                    im.convert("RGB").save(path, "JPEG", quality=92)
+                return path
+            except Exception as e:
+                print(f"[foto] Wikimedia dosyası açılamadı: {e}")
+                continue
+        print(f"[foto] Wikimedia indirme başarısız: {r.status_code} {ctype}")
+    return None
+
+
+def _free_license(lic):
+    l = (lic or "").lower()
+    if not l or "fair use" in l or "non-free" in l or "copyrighted" in l:
+        return False
+    return any(k in l for k in ("cc0", "cc by", "cc-by", "public domain", "pd", "gfdl", "attribution"))
+
+
+PLACE_BAD = ("map", "flag", "logo", "coat of arms", "locator", "diagram", "chart", "seal", "emblem",
+             "poster", "stamp", "banknote", "coin", "drawing", "painting", "screenshot", "infographic",
+             # sert/rahatsız edici içerik kartlarda kullanılmasın
+             "body", "bodies", "corpse", "dead", "killed", "blood", "wounded", "injured", "funeral of")
+
+
+def _fold(t):
+    t = (t or "").lower()
+    for a, b in (("ı", "i"), ("ğ", "g"), ("ü", "u"), ("ş", "s"), ("ö", "o"), ("ç", "c"), ("â", "a"),
+                 ("é", "e"), ("-", " "), ("_", " ")):
+        t = t.replace(a, b)
+    return t
+
+
+def place_photo(place, topic, idx):
+    """Haberin geçtiği YERİN Wikimedia Commons'taki gerçek (arşiv) fotoğrafı.
+    Önce 'yer + konu' (ör. 'Gaza destruction'), sonra sadece 'yer' aranır.
+    Dönüş: (dosya, 'Arşiv · Foto: Sahibi / Wikimedia, Lisans') ya da (None, None)"""
+    if not place:
+        return None, None
+    key = _fold(place).split()[0] if _fold(place).split() else ""
+    queries = [f"{place} {topic}".strip()] if topic else []
+    queries.append(place)
+    try:
+        for q in queries:
+            print(f"[foto] Wikimedia'da yer aranıyor: '{q}'")
+            r = requests.get("https://commons.wikimedia.org/w/api.php", headers=WIKI_HEADERS, timeout=25,
+                             params={"action": "query", "generator": "search", "gsrnamespace": 6,
+                                     "gsrsearch": f"{q} filetype:bitmap", "gsrlimit": 25,
+                                     "prop": "imageinfo", "iiprop": "url|extmetadata|size",
+                                     "iiurlwidth": 1280, "format": "json"})
+            pages = (r.json().get("query") or {}).get("pages", {})
+            cands = []
+            for pg in pages.values():
+                ii = (pg.get("imageinfo") or [{}])[0]
+                meta = ii.get("extmetadata", {})
+                lic = _strip_html(meta.get("LicenseShortName", {}).get("value", ""))
+                text = _fold(" ".join([pg.get("title", ""),
+                                       _strip_html(meta.get("ImageDescription", {}).get("value", "")),
+                                       meta.get("Categories", {}).get("value", "")]))
+                w, h = ii.get("width", 0), ii.get("height", 0)
+                if not _free_license(lic) or w < 800 or h < 450:
+                    continue
+                if key and key not in text:                      # gerçekten o yerin fotoğrafı olsun
+                    continue
+                if any(b in text for b in PLACE_BAD) or banned(text.replace(" ", ",")) or banned(text):
+                    continue
+                if topic and q != place and _fold(topic).split()[0] not in text:
+                    continue
+                date = _strip_html(meta.get("DateTimeOriginal", {}).get("value", "")) or \
+                    _strip_html(meta.get("DateTime", {}).get("value", ""))
+                year = int(m.group(0)) if (m := re.search(r"(19|20)\d{2}", date)) else 0
+                score = year + (5 if w >= h * 1.15 else 0)       # yeni ve yatay fotoğraf öncelikli
+                cands.append((score, ii, lic, meta))
+            if not cands:
+                continue
+            cands.sort(key=lambda c: c[0], reverse=True)
+            for score, ii, lic, meta in cands[:3]:
+                path = _wiki_download(ii, os.path.join(HERE, f"_yer{idx}.jpg"))
+                if path:
+                    artist = _strip_html(meta.get("Artist", {}).get("value", "")) or "Wikimedia Commons"
+                    artist = re.sub(r"\s+", " ", artist)[:40]
+                    print(f"[foto] Wikimedia yer fotoğrafı bulundu: {ii.get('url', '')[-60:]} ({lic})")
+                    return path, f"Arşiv · Foto: {artist} / Wikimedia, {lic}"
+        print("[foto] Wikimedia'da uygun yer fotoğrafı yok")
+    except Exception as e:
+        print(f"[uyarı] Wikimedia yer fotoğrafı alınamadı ({place}): {e}")
+    return None, None
+
+
 def person_photo(name, idx):
     """Tanınmış kişinin Wikimedia Commons'taki serbest lisanslı fotoğrafı.
     Wikidata'da insan (Q5) olan ve fotoğrafı (P18) bulunan kayıt aranır.
@@ -696,31 +840,11 @@ def person_photo(name, idx):
             print(f"[foto] Lisans uygun değil: {lic}")
             return None, None
         artist = _strip_html(meta.get("Artist", {}).get("value", "")) or "Wikimedia Commons"
-        path = os.path.join(HERE, f"_kisi{idx}.jpg")
-        # standart boyutlu küçük resim, olmazsa orijinal dosya; gerçekten resim mi diye doğrula
-        for url in [u for u in (info.get("thumburl"), info.get("url")) if u]:
-            for attempt in range(2):
-                r = requests.get(url, headers=WIKI_HEADERS, timeout=40)
-                if r.status_code == 429:          # Wikimedia hız sınırı: kısa bekle, tekrar dene
-                    time.sleep(3)
-                    continue
-                break
-            ctype = r.headers.get("Content-Type", "")
-            if r.ok and ctype.startswith("image/") and "svg" not in ctype:
-                with open(path, "wb") as f:
-                    f.write(r.content)
-                try:
-                    from PIL import Image
-                    with Image.open(path) as im:
-                        im.convert("RGB").save(path, "JPEG", quality=92)
-                except Exception as e:
-                    print(f"[foto] Wikimedia dosyası açılamadı: {e}")
-                    continue
-                credit = f"Foto: {artist} / Wikimedia, {lic}"
-                print(f"[foto] Wikimedia fotoğrafı indirildi ({lic})")
-                return path, credit
-            print(f"[foto] Wikimedia indirme başarısız: {r.status_code} {ctype}")
-        print("[foto] Wikimedia fotoğrafı kullanılamadı -> Pixabay'e geçiliyor")
+        path = _wiki_download(info, os.path.join(HERE, f"_kisi{idx}.jpg"))
+        if path:
+            print(f"[foto] Wikimedia fotoğrafı indirildi ({lic})")
+            return path, f"Foto: {artist} / Wikimedia, {lic}"
+        print("[foto] Wikimedia fotoğrafı kullanılamadı -> diğer kaynaklara geçiliyor")
         return None, None
     except Exception as e:
         print(f"[uyarı] Wikimedia fotoğrafı alınamadı ({name}): {e}")
@@ -732,9 +856,11 @@ _PHOTO_CACHE = {}
 
 def _photo_for(m, idx):
     """(dosya, kaynak notu, temsili_mi). Aynı haber için X ve Instagram aynı fotoğrafı kullanır."""
-    key = (m.get("kisi", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("ciddi"))
+    key = (m.get("kisi", ""), m.get("yer", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("ciddi"))
     if key not in _PHOTO_CACHE:
         photo, credit = person_photo(m.get("kisi", ""), idx)
+        if not photo:
+            photo, credit = place_photo(m.get("yer", ""), m.get("gorsel_ana", ""), idx)
         if photo:
             _PHOTO_CACHE[key] = (photo, credit, False)
         else:
