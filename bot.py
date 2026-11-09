@@ -293,7 +293,8 @@ SEÇİM KURALLARI:
 - En DİKKAT ÇEKİCİ haberleri seç: insanların hayatını doğrudan etkileyenler (zam, faiz, maaş, vergi,
   okul tatili, trafik, hava, deprem), büyük olaylar, son dakika gelişmeler, büyük maç sonuçları,
   merak uyandıran ilginç haberler. Rutin tören, ziyaret, kutlama ve protokol haberlerini seçme.
-- Sıralama: en çarpıcı haber en üstte (ilk tweet ve ilk kart o olur).
+- Sıralama: önce Türkiye haberleri (en çarpıcı Türkiye haberi EN ÜSTTE, ilk tweet ve ilk kart o olur),
+  dünya haberi varsa EN SONDA.
 - Dikkat çekici olsun ama abartma, tık tuzağı yapma, haberde olmayan bilgi ekleme.
 - Haberlerin "saat" alanına bak: EN YENİ haberleri tercih et.
 - Aşağıdaki DAHA ÖNCE PAYLAŞILANLAR listesindeki olayları TEKRAR SEÇME. Aynı olayda gerçekten
@@ -322,6 +323,21 @@ Haberler:
     return ask_claude(prompt)
 
 
+def turkey_first(res, items_key, cards_key):
+    """Türkiye haberlerini öne, dünya haberlerini sona alır (Claude sırayı karıştırsa bile).
+    Maddeler ve kartlar aynı sırayla eşleştiği için birlikte taşınır."""
+    cards = res.get(cards_key) or []
+    items = res.get(items_key) if items_key else None
+    if not cards:
+        return res
+    idx = list(range(len(cards)))
+    idx.sort(key=lambda i: 0 if cards[i].get("turkiye", True) else 1)   # sıralama kararlı: kendi sırası korunur
+    res[cards_key] = [cards[i] for i in idx]
+    if items and len(items) == len(cards):
+        res[items_key] = [items[i] for i in idx]
+    return res
+
+
 def summarize_daily(news):
     news = _compact(news)
     counts = {c: n for c, n in DAILY_ITEMS.items() if c in news or "Karışık" in news}
@@ -331,7 +347,7 @@ günün en önemli haberlerini seç. "Karışık" altındaki haberleri konusuna 
 Aynı olayı farklı ajanslardan gelse de tek madde olarak yaz. Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
 Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, rakam).
 {RULES}
-Ayrıca günün EN ÖNEMLİ 5 haberi için (önem sırasına göre, farklı kategorilerden olabilir) görsel kart bilgisi ver:
+Ayrıca günün EN ÖNEMLİ 5 haberi için (önce Türkiye haberleri önem sırasına göre, dünya haberleri en sonda) görsel kart bilgisi ver:
 en fazla 70 karakterlik manşet, kategori ve görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
 Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
@@ -803,7 +819,7 @@ def main():
         flat = [x for items in _compact(news, per_cat=10).values() for x in items][:45]
         if not flat:
             sys.exit("Haber bulunamadı.")
-        res = summarize_flash(flat)
+        res = turkey_first(summarize_flash(flat), "maddeler", "kartlar")
         tweets = build_flash(res["maddeler"], clean_tags(res.get("etiketler")))
         if not res.get("manset") and res.get("kartlar"):
             res["manset"] = res["kartlar"][0]
@@ -813,7 +829,7 @@ def main():
         news = collect(24)
         if not news:
             sys.exit("Haber bulunamadı.")
-        res = summarize_daily(news)
+        res = turkey_first(summarize_daily(news), None, "mansetler")
         oz = res.get("ozet", {})
         res["ozet"] = {c: oz[c] for c in DAILY_ITEMS if oz.get(c)}   # sabit sıra, "Karışık" yok
         tweets = build_daily(res["ozet"], clean_tags(res.get("etiketler")))
