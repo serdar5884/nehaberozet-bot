@@ -4,9 +4,9 @@
 
 | Saat (TR) | Ne atar |
 |---|---|
-| 09:30 | ⚡ Sabah flaşı: dün 22:00'den bu yana öne çıkan 4 haber |
-| 13:00 · 18:00 | ⚡ Kısa flaş: son saatlerin en önemli 4 haberi (tek tweet) |
-| 22:00 | 🗓 Günün Özeti: kategorili uzun gönderi + tarihli "Günün Özeti" kartı |
+| 10:00 | ⚡ Sabah flaşı: dün 22:00'den bu yana öne çıkan 4 haber (`window=12`) |
+| 14:00 · 18:00 | ⚡ Kısa flaş: son saatlerin en önemli 4 haberi (tek tweet) |
+| 22:00 | 🗓 Günün Özeti: kategorili gönderi (Premium yoksa flood) + tarihli "Günün Özeti" kartı |
 
 ## 1) Profili hazırla
 - **Profil fotoğrafı:** `gorseller/logo.png`
@@ -44,8 +44,9 @@ Linksiz tweet ≈ $0.015. Günde 3 flaş + 1 özet (+ görsel yükleme) ≈ **ay
 Premium yoksa flood ~8 tweet olur → ≈ ayda $5–6. Claude (Haiku) birkaç sent. GitHub Actions ücretsiz.
 
 ## Değiştirmek istersen
-- Saatler: `.yml` içindeki `cron` satırları (UTC = TR − 3).
-- Kategoriler / kaynaklar / madde sayıları: `bot.py` üstündeki `CATEGORIES`, `DAILY_ITEMS`.
+- Saatler: cron-job.org'daki görevler (GitHub'ın kendi zamanlayıcısı gecikebildiği için kullanılmıyor).
+  Her görev `workflow_dispatch` ile `mode`, `window`, `dry_run=0` gönderir.
+- Kategoriler / kaynaklar / madde sayıları: `bot.py` üstündeki `SOURCES`, `BACKUP`, `DAILY_ITEMS`.
 - Renkler, slogan, kart tasarımı: `brand.py`.
 
 ## Hatalar

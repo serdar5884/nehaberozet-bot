@@ -3,9 +3,9 @@ NeHaberÖzet — X Haber Botu
 ---------------------------
 İki modda çalışır:
 
-  MODE=flash  -> Gün içinde (ör. 09:00 / 13:00 / 18:00) son saatlerin en önemli
+  MODE=flash  -> Gün içinde (10:00 / 14:00 / 18:00) son saatlerin en önemli
                  3-4 haberini kısa bir "flaş" tweet olarak atar.
-  MODE=daily  -> Gece (ör. 23:30) günün özetini KATEGORİLER halinde, tarihli
+  MODE=daily  -> Gece (22:00) günün özetini KATEGORİLER halinde, tarihli
                  "Günün Özeti" kartıyla birlikte paylaşır.
 
 Diğer ayarlar (ortam değişkeni):
