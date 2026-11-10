@@ -4,8 +4,8 @@
 
 | Saat (TR) | Ne atar |
 |---|---|
-| 10:00 | ⚡ Sabah flaşı: dün 22:00'den bu yana öne çıkan 6 haber (`window=12`) |
-| 14:00 · 18:00 | ⚡ Kısa flaş: son saatlerin en önemli 6 haberi (flood) |
+| 10:00 | ⚡ Sabah flaşı: dün 22:00'den bu yana öne çıkan haberler: X'te 4, Instagram'da 6 (`window=12`) |
+| 14:00 · 18:00 | ⚡ Kısa flaş: son saatlerin en önemli haberleri: X'te 4, Instagram'da 6 |
 | 22:00 | 🗓 Günün Özeti: kategorili gönderi (Premium yoksa flood) + tarihli "Günün Özeti" kartı |
 
 ## 1) Profili hazırla

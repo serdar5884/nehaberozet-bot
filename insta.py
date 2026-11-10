@@ -118,13 +118,17 @@ def make_caption(head, items, tags, foot="Özet Haberler için Takip Et & 🔔 B
     for t in list(tags) + BASE_TAGS:
         if t.lower() not in [a.lower() for a in alltags]:
             alltags.append(t)
-    body = "\n\n".join(f"🔸 {i}" if bullet else i for i in items)
-    parts = [head, body, foot]
-    if credits:
-        parts.append("\n".join(credits))
-    parts.append(" ".join(alltags[:5]))
-    cap = "\n\n".join(p for p in parts if p)
-    return cap[:2150]
+    items = list(items)
+    while True:   # Instagram sınırı 2200: sığmazsa sondaki maddeler düşer, etiketler/kaynaklar korunur
+        body = "\n\n".join(f"🔸 {i}" if bullet else i for i in items)
+        parts = [head, body, foot]
+        if credits:
+            parts.append("\n".join(credits))
+        parts.append(" ".join(alltags[:5]))
+        cap = "\n\n".join(p for p in parts if p)
+        if len(cap) <= 2150 or len(items) <= 1:
+            return cap[:2150]
+        items.pop()
 
 
 def refresh_token():

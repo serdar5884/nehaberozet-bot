@@ -74,14 +74,17 @@ PLATFORMS = [x.strip().lower() for x in (os.getenv("PLATFORMS") or "x,instagram"
 DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
 LONG_POST = os.getenv("LONG_POST", "1") == "1"
 FLASH_WINDOW_HOURS = int(os.getenv("FLASH_WINDOW_HOURS", "5"))
-FLASH_ITEMS = int(os.getenv("FLASH_ITEMS", "6"))
+FLASH_ITEMS = int(os.getenv("FLASH_ITEMS", "6"))       # Instagram flaşındaki haber sayısı
+X_FLASH_ITEMS = int(os.getenv("X_FLASH_ITEMS", "4"))   # X flaşındaki haber sayısı (en önemliler)
 MIN_SCORE = int(os.getenv("MIN_SCORE", "6"))   # 1-10 önem puanı; altındakiler elenir
 FLASH_CHARS = 170   # Premium yoksa sığmayan maddeler alt tweet (flood) olur
 if LONG_POST:   # Premium: tek uzun gönderi, daha çok ve uzun madde
     DAILY_ITEMS = {"Gündem": 5, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
     DAILY_CHARS = 240
+    X_DAILY_ITEMS = DAILY_ITEMS
 else:           # Premium yok: her tweete 2 madde sığsın -> ~8 tweetlik flood
-    DAILY_ITEMS = {"Gündem": 6, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
+    DAILY_ITEMS = {"Gündem": 6, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}   # Instagram
+    X_DAILY_ITEMS = {"Gündem": 4, "Ekonomi": 2, "Dünya": 2, "Teknoloji": 2, "Spor": 2}  # X (eski sayılar)
     DAILY_CHARS = 125
 MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 TWEET_LIMIT = 280
@@ -397,7 +400,8 @@ def summarize_daily(news):
     prompt = f"""Bugünün haberleri kategorilere ayrılmış olarak aşağıda. Her kategori için
 günün en önemli haberlerini seç. "Karışık" altındaki haberleri konusuna göre uygun kategoriye
 (Gündem/Ekonomi/Dünya/Teknoloji/Spor) yerleştir; çıktıda "Karışık" diye kategori olmasın.
-Aynı olayı farklı ajanslardan gelse de tek madde olarak yaz. Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
+Aynı olayı farklı ajanslardan gelse de tek madde olarak yaz. Her kategoride maddeleri ÖNEM SIRASIYLA
+yaz (en önemli en üstte). Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
 Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, rakam).
 {RULES}
 Ayrıca günün EN ÖNEMLİ 5 haberi için (önce Türkiye haberleri önem sırasına göre, dünya haberleri en sonda) görsel kart bilgisi ver:
@@ -994,7 +998,7 @@ def main():
         if not flat:
             sys.exit("Haber bulunamadı.")
         res = turkey_first(summarize_flash(flat), "maddeler", "kartlar")
-        tweets = build_flash(res["maddeler"], clean_tags(res.get("etiketler")))
+        tweets = build_flash(res["maddeler"][:X_FLASH_ITEMS], clean_tags(res.get("etiketler")))  # X: en önemli 4
         if not res.get("manset") and res.get("kartlar"):
             res["manset"] = res["kartlar"][0]
         if res.get("manset"):
@@ -1012,7 +1016,8 @@ def main():
         res = turkey_first(summarize_daily(news), None, "mansetler")
         oz = res.get("ozet", {})
         res["ozet"] = {c: oz[c] for c in DAILY_ITEMS if oz.get(c)}   # sabit sıra, "Karışık" yok
-        tweets = build_daily(res["ozet"], clean_tags(res.get("etiketler")))
+        x_ozet = {c: l[:X_DAILY_ITEMS.get(c, len(l))] for c, l in res["ozet"].items()}   # X: eski sayılar
+        tweets = build_daily(x_ozet, clean_tags(res.get("etiketler")))
         card = os.path.join(HERE, "gunun_ozeti.png")
         brand.make_daily_card(card, NOW)
         images.append(card)
