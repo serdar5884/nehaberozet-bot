@@ -213,6 +213,9 @@ GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
 - "yer": haberin geçtiği BELİRLİ yer ya da yapı, Wikimedia'da aranabilecek İngilizce adıyla
   (ör. "Gaza", "Deir al-Balah", "Istanbul", "Van Province", "Kahramanmaraş", "Grand National Assembly
   of Turkey", "Galata Tower", "Rams Park"). Belirli bir yer yoksa (ör. genel ekonomi haberi) "".
+- "yer_yeterli": SADECE o yerin/yapının genel bir fotoğrafı haberi tek başına anlatıyorsa true
+  (ör. haber Galata Kulesi'nin restorasyonu, TBMM'de kabul edilen yasa, Gazze'deki yıkım). Haber o yerde
+  geçen bir olay, dava, kaza, maç, açıklama ise false (yoksa haberle ilgisiz bir şehir fotoğrafı çıkar).
 - "turkiye": haber Türkiye'de geçiyorsa true, yurt dışındaysa false.
 - Görsel aramalarında ASLA domuz, alkol/içki, bar, plaj/havuz ya da açık giyimli kişi çağrıştıran
   kelime kullanma (haber bunlarla ilgili olsa bile nötr bir görsel seç: ör. "supermarket shelf",
@@ -372,7 +375,7 @@ biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin �
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
 mağdur isimlerini etiket yapma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -412,7 +415,7 @@ Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 SADECE JSON döndür:
 {{"etiketler": ["#...", "#..."],
   "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
-  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -794,7 +797,7 @@ def _fold(t):
     return t
 
 
-def place_photo(place, topic, idx):
+def place_photo(place, topic, idx, place_only=False):
     """Haberin geçtiği YERİN Wikimedia Commons'taki gerçek (arşiv) fotoğrafı.
     Önce 'yer + konu' (ör. 'Gaza destruction'), sonra sadece 'yer' aranır.
     Dönüş: (dosya, 'Arşiv · Foto: Sahibi / Wikimedia, Lisans') ya da (None, None)"""
@@ -802,7 +805,10 @@ def place_photo(place, topic, idx):
         return None, None
     key = _fold(place).split()[0] if _fold(place).split() else ""
     queries = [f"{place} {topic}".strip()] if topic else []
-    queries.append(place)
+    if place_only:   # sadece yer fotoğrafı (konu olmadan) yalnızca yer haberin kendisiyse
+        queries.append(place)
+    if not queries:
+        return None, None
     try:
         for q in queries:
             print(f"[foto] Wikimedia'da yer aranıyor: '{q}'")
@@ -910,8 +916,10 @@ def _photo_for(m, idx):
     key = (m.get("kisi", ""), m.get("yer", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("ciddi"))
     if key not in _PHOTO_CACHE:
         photo, credit = person_photo(m.get("kisi", ""), idx)
-        if not photo:
-            photo, credit = place_photo(m.get("yer", ""), m.get("gorsel_ana", ""), idx)
+        if not photo and m.get("yer_yeterli"):
+            # arşiv yer fotoğrafı SADECE yer haberin konusuysa; aksi halde ("Trabzon" + "fire" -> ocak başında
+            # sepet ören adam gibi) alakasız fotoğraf çıkıyor -> konuya göre stok fotoğrafa geçilir
+            photo, credit = place_photo(m.get("yer", ""), m.get("gorsel_ana", ""), idx, True)
         if photo:
             _PHOTO_CACHE[key] = (photo, credit, False)
         else:
