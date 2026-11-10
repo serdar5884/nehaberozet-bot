@@ -74,13 +74,14 @@ PLATFORMS = [x.strip().lower() for x in (os.getenv("PLATFORMS") or "x,instagram"
 DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
 LONG_POST = os.getenv("LONG_POST", "1") == "1"
 FLASH_WINDOW_HOURS = int(os.getenv("FLASH_WINDOW_HOURS", "5"))
-FLASH_ITEMS = 4
+FLASH_ITEMS = int(os.getenv("FLASH_ITEMS", "6"))
+MIN_SCORE = int(os.getenv("MIN_SCORE", "6"))   # 1-10 önem puanı; altındakiler elenir
 FLASH_CHARS = 170   # Premium yoksa sığmayan maddeler alt tweet (flood) olur
 if LONG_POST:   # Premium: tek uzun gönderi, daha çok ve uzun madde
     DAILY_ITEMS = {"Gündem": 5, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
     DAILY_CHARS = 240
 else:           # Premium yok: her tweete 2 madde sığsın -> ~8 tweetlik flood
-    DAILY_ITEMS = {"Gündem": 4, "Ekonomi": 2, "Dünya": 2, "Teknoloji": 2, "Spor": 2}
+    DAILY_ITEMS = {"Gündem": 6, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
     DAILY_CHARS = 125
 MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 TWEET_LIMIT = 280
@@ -260,7 +261,8 @@ def ask_claude(prompt, tries=3):
 
 def _compact(news, per_cat=15, chars=300):
     """Claude'a giden haber listesini kısaltır (çok uzun girdi cevabı bozabiliyor)."""
-    return {c: [{"kaynak": x.get("kaynak", ""), "baslik": x["baslik"], "ozet": x.get("ozet", "")[:chars]}
+    return {c: [{"kaynak": x.get("kaynak", ""), "baslik": x["baslik"], "ozet": x.get("ozet", "")[:chars],
+                 **({"saat": x["saat"]} if x.get("saat") else {})}
                 for x in items[:per_cat]] for c, items in news.items()}
 
 
@@ -288,6 +290,51 @@ def save_history(history, new_items):
         print(f"[geçmiş] {len(new_items)} haber kaydedildi (toplam {len(history)})")
     except Exception as e:
         print(f"[geçmiş] kaydedilemedi: {e}")
+
+
+ONEM_OLCUTU = """ÖNEM PUANI (1-10):
+9-10: Çok sayıda insanı doğrudan etkileyen ya da tarihî gelişme: büyük deprem/afet, can kaybı çok olan
+      olay, asgari ücret/emekli maaşı/zam/vergi/faiz kararı, seçim sonucu, savaş/saldırı, kabine değişikliği.
+7-8:  Geniş kitleyi ilgilendiren önemli gelişme: büyük kaza, önemli mahkeme kararı, akaryakıt/döviz/altında
+      sert hareket, okul/tatil kararı, büyük kulüplerin maç sonucu ve transferi, son dakika gelişmeler.
+5-6:  Ortalama ilgi çeken haber.
+1-4:  Rutin tören, ziyaret, açılış, kutlama, anma, protokol, açıklama/temenni, yerel küçük olay, magazin,
+      reklam kokan haber, bir kişinin sadece görüş bildirdiği haber.
+Aynı olay birden fazla ajansta geçiyorsa daha önemlidir (+1). Türkiye'deki okuru ilgilendirmeyen dünya
+haberine en fazla 6 ver (çok büyük gelişme değilse)."""
+
+
+def rank_news(items, keep):
+    """1. aşama ELEME: tüm adayları Claude'a puanlatır, MIN_SCORE altını atar, en önemli `keep` tanesini
+    önem sırasıyla döndürür. Hata olursa eleme yapılmadan eski liste döner (bot durmasın)."""
+    if len(items) <= keep:
+        return items
+    lst = [{"no": i, "kategori": x.get("_kat", ""), "kaynak": x.get("kaynak", ""),
+            "baslik": x["baslik"], "ozet": x.get("ozet", "")[:160]} for i, x in enumerate(items)]
+    prompt = f"""Aşağıdaki haber adaylarının her birine Türkiye'deki okur için önem puanı ver.
+{ONEM_OLCUTU}
+Aynı olayı anlatan haberlerden sadece EN BİLGİLİ olanı puanla, diğerlerine 0 ver.
+DAHA ÖNCE PAYLAŞILANLAR listesindeki olaylara (önemli yeni gelişme yoksa) 0 ver.
+
+DAHA ÖNCE PAYLAŞILANLAR:
+{json.dumps([h["h"] for h in HISTORY], ensure_ascii=False) if HISTORY else "(yok)"}
+
+SADECE JSON döndür: [{{"no": 0, "puan": 7}}, ...]
+
+Adaylar:
+{json.dumps(lst, ensure_ascii=False)}"""
+    try:
+        scores = {int(r["no"]): float(r.get("puan", 0)) for r in ask_claude(prompt) if "no" in r}
+    except Exception as e:
+        print(f"[eleme] puanlama yapılamadı, eleme atlandı: {e}")
+        return items[:keep]
+    order = sorted(scores, key=lambda i: scores[i], reverse=True)
+    picked = [i for i in order if scores[i] >= MIN_SCORE and 0 <= i < len(items)]
+    if len(picked) < min(keep, 6):          # yeterli önemli haber yoksa en yüksek puanlılarla tamamla
+        picked += [i for i in order if i not in picked and scores[i] > 0 and 0 <= i < len(items)]
+    print(f"[eleme] {len(items)} adaydan {len(picked[:keep])} haber seçildi "
+          f"(puan ≥{MIN_SCORE}: {sum(1 for v in scores.values() if v >= MIN_SCORE)})")
+    return [items[i] for i in picked[:keep]]
 
 
 def summarize_flash(news):
@@ -942,7 +989,8 @@ def main():
     images = []
     if MODE == "flash":
         news = collect(FLASH_WINDOW_HOURS)
-        flat = [x for items in _compact(news, per_cat=10).values() for x in items][:45]
+        flat = [dict(x, _kat=c) for c, items in _compact(news, per_cat=15).items() for x in items][:90]
+        flat = rank_news(flat, FLASH_ITEMS * 2)       # önce ele, sonra en önemlilerden seçip özetle
         if not flat:
             sys.exit("Haber bulunamadı.")
         res = turkey_first(summarize_flash(flat), "maddeler", "kartlar")
@@ -955,6 +1003,12 @@ def main():
         news = collect(24)
         if not news:
             sys.exit("Haber bulunamadı.")
+        flat = [dict(x, _kat=c) for c, items in _compact(news, per_cat=20).items() for x in items][:110]
+        ranked = rank_news(flat, sum(DAILY_ITEMS.values()) + 12)
+        if ranked:
+            news = {}
+            for x in ranked:
+                news.setdefault(x.pop("_kat", "Karışık"), []).append(x)
         res = turkey_first(summarize_daily(news), None, "mansetler")
         oz = res.get("ozet", {})
         res["ozet"] = {c: oz[c] for c in DAILY_ITEMS if oz.get(c)}   # sabit sıra, "Karışık" yok
