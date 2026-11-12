@@ -216,6 +216,11 @@ GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
 - "yer_yeterli": SADECE o yerin/yapının genel bir fotoğrafı haberi tek başına anlatıyorsa true
   (ör. haber Galata Kulesi'nin restorasyonu, TBMM'de kabul edilen yasa, Gazze'deki yıkım). Haber o yerde
   geçen bir olay, dava, kaza, maç, açıklama ise false (yoksa haberle ilgisiz bir şehir fotoğrafı çıkar).
+- "takim": haber belirli bir spor takımıyla ilgiliyse (milli takım dahil) o takımın Wikimedia'daki İngilizce
+  tam adı: "Turkey national football team", "Turkey women's national volleyball team",
+  "Galatasaray S.K. (football)", "Fenerbahçe S.K. (football)", "Beşiktaş J.K.". Takım yoksa "".
+  Spor haberinde "gorsel" ve "gorsel_yedek" aramasına ASLA kulüp/ülke adı yazma; nötr olsun
+  ("football ball stadium grass", "volleyball net match") — yoksa başka takımın fotoğrafı çıkıyor.
 - "turkiye": haber Türkiye'de geçiyorsa true, yurt dışındaysa false.
 - Görsel aramalarında ASLA domuz, alkol/içki, bar, plaj/havuz ya da açık giyimli kişi çağrıştıran
   kelime kullanma (haber bunlarla ilgili olsa bile nötr bir görsel seç: ör. "supermarket shelf",
@@ -375,7 +380,7 @@ biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin �
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
 mağdur isimlerini etiket yapma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -415,7 +420,7 @@ Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 SADECE JSON döndür:
 {{"etiketler": ["#...", "#..."],
   "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
-  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -594,6 +599,11 @@ SERIOUS_WORDS = ("accident", "crash", "crashed", "wreck", "wreckage", "collision
                  "earthquake", "ambulance", "siren", "injured", "victim", "tragedy", "explosion", "war",
                  "bomb", "conflict", "refugee", "refugees", "funeral", "grief", "mourning", "cemetery",
                  "grave", "condolence", "crime", "police", "court", "protest", "storm", "evacuation")
+# Stok fotoğrafta takım belli eden etiketler: milli takım haberine Galatasaray oyuncusu çıkmasın
+CLUB_WORDS = ("galatasaray", "fenerbahce", "fenerbahçe", "besiktas", "beşiktaş", "trabzonspor", "basaksehir",
+              "başakşehir", "jersey", "real madrid", "barcelona", "barca", "juventus", "liverpool", "chelsea",
+              "arsenal", "manchester", "bayern", "dortmund", "psg", "milan", "inter", "ajax", "benfica", "porto",
+              "celtic", "napoli", "atletico", "tottenham", "club", "fc", "kit", "fans", "supporters", "ultras")
 UNIFORM_WORDS = ("police", "policeman", "cop", "officer", "army", "soldier", "military", "firefighter",
                  "fireman", "flag", "license plate", "patrol")
 
@@ -710,7 +720,7 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
         # ana nesne verildiyse o zorunlu (yeterli); verilmediyse aramanın kelimeleri kontrol edilir
         base = (lambda h, q: _relevant(h, must)) if must else _relevant
         # fantastik/çizim görseller hiç seçilmez; ciddi haberlerde tatil/eğlence havası taşıyanlar da elenir
-        bad = UNREAL_WORDS + (LEISURE_WORDS if serious else ())
+        bad = UNREAL_WORDS + CLUB_WORDS + (LEISURE_WORDS if serious else ())
         # ciddi haberde ana nesne yetmez, olayın kendisi de görünmeli (tren + kaza / enkaz / kurtarma ...)
         rel = lambda h, q: (base(h, q) and not _has(h, bad)
                             and (not serious or _has(h, SERIOUS_WORDS) or _relevant(h, q, strict=True)))
@@ -804,6 +814,7 @@ def place_photo(place, topic, idx, place_only=False):
     if not place:
         return None, None
     key = _fold(place).split()[0] if _fold(place).split() else ""
+    need = [w for w in re.findall(r"[a-z]{4,}", _fold(place)) if w not in ("province", "city")][:4]
     queries = [f"{place} {topic}".strip()] if topic else []
     if place_only:   # sadece yer fotoğrafı (konu olmadan) yalnızca yer haberin kendisiyse
         queries.append(place)
@@ -830,6 +841,8 @@ def place_photo(place, topic, idx, place_only=False):
                 if not _free_license(lic) or w < 800 or h < 450:
                     continue
                 if key and key not in text:                      # gerçekten o yerin fotoğrafı olsun
+                    continue
+                if any(w not in text for w in need):             # "Turkey national football team": hepsi geçsin
                     continue
                 if any(b in text for b in PLACE_BAD) or banned(text.replace(" ", ",")) or banned(text):
                     continue
@@ -913,9 +926,12 @@ _PHOTO_CACHE = {}
 
 def _photo_for(m, idx):
     """(dosya, kaynak notu, temsili_mi). Aynı haber için X ve Instagram aynı fotoğrafı kullanır."""
-    key = (m.get("kisi", ""), m.get("yer", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("ciddi"))
+    key = (m.get("kisi", ""), m.get("takim", ""), m.get("yer", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("ciddi"))
     if key not in _PHOTO_CACHE:
         photo, credit = person_photo(m.get("kisi", ""), idx)
+        if not photo and m.get("takim"):
+            # takım haberi: o takımın Wikimedia'daki gerçek fotoğrafı (ör. Türkiye milli takımı)
+            photo, credit = place_photo(m["takim"], "", idx, True)
         if not photo and m.get("yer_yeterli"):
             # arşiv yer fotoğrafı SADECE yer haberin konusuysa; aksi halde ("Trabzon" + "fire" -> ocak başında
             # sepet ören adam gibi) alakasız fotoğraf çıkıyor -> konuya göre stok fotoğrafa geçilir
