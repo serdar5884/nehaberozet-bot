@@ -64,3 +64,9 @@ Premium yoksa flood ~8 tweet olur → ≈ ayda $5–6. Claude (Haiku) birkaç se
   Anahtar eklemezsen kartlar fotoğrafsız, sarı desenli çıkar; bot yine çalışır.
 - ⚠️ Haber sitelerinin (NTV, AA, DHA vb.) kendi fotoğraf/videolarını otomatik paylaşma:
   telif bildirimi gelir, tekrarlanırsa X hesabı askıya alır.
+
+## Instagram Reels ve Story
+Her paylaşımda karuselin yanında haber kartlarından otomatik **Reels** videosu (dikey, ~20 sn) ve ilk
+haberin **Story**'si de paylaşılır. Video, Instagram indirebilsin diye 1 saatliğine litterbox.catbox.moe'ye
+(olmazsa tmpfiles.org) yüklenir. Kapatmak için Variables: `IG_REELS` = `0`, `IG_STORY` = `0`.
+Açıklamalara habere uygun bir yorum sorusu (💬) ve Instagram aramasında çıkmak için arama ifadeleri (🔎) eklenir.

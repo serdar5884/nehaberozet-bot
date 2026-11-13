@@ -429,3 +429,33 @@ def make_ig_sections_slide(path, sections, page=None):
         y += int(s * .9)
     _ig_footer(img, d, W, H, page)
     img.save(path, "JPEG", quality=92)
+
+
+# ---------------------------------------------------------------------------
+# REELS / STORY KARESİ (9:16 dikey, 1080x1920)
+# 4:5 Instagram kartı ortada; üst ve alt boşluk Instagram'ın yazı/düğme alanlarına denk gelir.
+# ---------------------------------------------------------------------------
+STORY_SIZE = (1080, 1920)
+
+
+def make_story_frame(card_path, path, top_text="", bottom_text=""):
+    W, H = STORY_SIZE
+    img = Image.new("RGB", (W, H), INK)
+    d = ImageDraw.Draw(img)
+    card = Image.open(card_path).convert("RGB")
+    if card.size != IG_SIZE:
+        card = _cover(card, *IG_SIZE)
+    y = (H - IG_SIZE[1]) // 2
+    img.paste(card, (0, y))
+    if top_text:
+        f = font("Black", 52)
+        t = top_text.replace("i", "İ").replace("ı", "I").upper() if top_text.isupper() else top_text
+        tw = d.textlength(t, font=f)
+        d.rounded_rectangle([(W - tw) / 2 - 36, y - 120, (W + tw) / 2 + 36, y - 30], 45, fill=BG)
+        d.text(((W - tw) / 2, y - 112), t, font=f, fill=INK)
+    if bottom_text:
+        f = font("ExtraBold", 40)
+        tw = d.textlength(bottom_text, font=f)
+        d.text(((W - tw) / 2, y + IG_SIZE[1] + 40), bottom_text, font=f, fill=BG)
+    img.save(path, "JPEG", quality=92)
+    return path

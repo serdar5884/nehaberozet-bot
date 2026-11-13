@@ -71,7 +71,7 @@ def _user_id():
     return j.get("user_id") or j["id"]
 
 
-def _wait(container_id, tries=20):
+def _wait(container_id, tries=20, delay=3):
     for _ in range(tries):
         r = requests.get(f"{API}/{container_id}",
                          params={"fields": "status_code", "access_token": IG_TOKEN}, timeout=30)
@@ -80,7 +80,7 @@ def _wait(container_id, tries=20):
             return
         if st in ("ERROR", "EXPIRED"):
             raise RuntimeError(f"Instagram medyayı işleyemedi: {st}")
-        time.sleep(3)
+        time.sleep(delay)
     raise RuntimeError("Instagram medya işleme zaman aşımı")
 
 
@@ -111,9 +111,56 @@ def publish_carousel(image_paths, caption):
     return mid
 
 
+def _publish(uid, data, what, tries=20, delay=3):
+    r = requests.post(f"{API}/{uid}/media", timeout=120, data=dict(data, access_token=IG_TOKEN))
+    container = _check(r, what)["id"]
+    _wait(container, tries, delay)
+    r = requests.post(f"{API}/{uid}/media_publish", timeout=60,
+                      data={"creation_id": container, "access_token": IG_TOKEN})
+    mid = _check(r, f"{what} yayınlama")["id"]
+    print(f"[insta] ✅ {what} paylaşıldı (medya id: {mid})")
+    return mid
+
+
+def upload_video(path):
+    """Videoyu geçici, herkese açık bir adrese yükler (Instagram oradan indirir). 1 saat sonra silinir."""
+    errors = []
+    try:
+        with open(path, "rb") as f:
+            r = requests.post("https://litterbox.catbox.moe/resources/internals/api.php", timeout=180,
+                              data={"reqtype": "fileupload", "time": "1h"},
+                              files={"fileToUpload": (os.path.basename(path), f, "video/mp4")})
+        if r.ok and r.text.strip().startswith("https://"):
+            return r.text.strip()
+        errors.append(f"litterbox {r.status_code} {r.text[:100]}")
+    except Exception as e:
+        errors.append(f"litterbox {e}")
+    try:
+        with open(path, "rb") as f:
+            r = requests.post("https://tmpfiles.org/api/v1/upload", timeout=180,
+                              files={"file": (os.path.basename(path), f, "video/mp4")})
+        url = r.json()["data"]["url"]
+        return url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1).replace("http://", "https://")
+    except Exception as e:
+        errors.append(f"tmpfiles {e}")
+    raise RuntimeError("video yüklenemedi: " + " | ".join(errors))
+
+
+def publish_reel(video_path, caption):
+    """Reels: yeni kişilere ulaşmanın ana yolu. Akışta da görünür (share_to_feed)."""
+    url = upload_video(video_path)
+    print(f"[insta] video yüklendi: {url}")
+    return _publish(_user_id(), {"media_type": "REELS", "video_url": url, "caption": caption,
+                                 "share_to_feed": "true"}, "Reels", tries=60, delay=5)
+
+
+def publish_story(image_path):
+    return _publish(_user_id(), {"media_type": "STORIES", "image_url": upload_public(image_path)}, "Story")
+
+
 # ---------------------------------------------------------------------------
 def make_caption(head, items, tags, foot="Özet Haberler için Takip Et & 🔔 Bildirimleri Aç",
-                 credits=(), bullet=True):
+                 credits=(), bullet=True, question="", search=()):
     alltags = []
     for t in list(tags) + BASE_TAGS:
         if t.lower() not in [a.lower() for a in alltags]:
@@ -121,9 +168,11 @@ def make_caption(head, items, tags, foot="Özet Haberler için Takip Et & 🔔 B
     items = list(items)
     while True:   # Instagram sınırı 2200: sığmazsa sondaki maddeler düşer, etiketler/kaynaklar korunur
         body = "\n\n".join(f"🔸 {i}" if bullet else i for i in items)
-        parts = [head, body, foot]
+        parts = [head, f"💬 {question}" if question else "", body, foot]
         if credits:
             parts.append("\n".join(credits))
+        if search:   # Instagram araması artık açıklamadaki kelimelere bakıyor
+            parts.append("🔎 " + " · ".join(search))
         parts.append(" ".join(alltags[:5]))
         cap = "\n\n".join(p for p in parts if p)
         if len(cap) <= 2150 or len(items) <= 1:

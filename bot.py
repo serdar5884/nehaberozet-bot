@@ -379,8 +379,16 @@ Ayrıca "etiketler" alanına bu haberlere uygun EN FAZLA 2 Türkçe hashtag yaz:
 biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin öne çıkan yeri/konusu/kişisi
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
 mağdur isimlerini etiket yapma.
+
+Ayrıca Instagram için:
+- "soru": okuru yoruma davet eden, bu haberlerden biriyle ilgili KISA ve tarafsız bir soru
+  (ör. "Sizce yeni asgari ücret yeterli mi?", "Milli maçı izlediniz mi, skoru nasıl buldunuz?").
+  Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
+  SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
+- "arama": insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
+  "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
-{{"maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"soru": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -417,8 +425,16 @@ en fazla 70 karakterlik manşet, kategori ve görsel bilgisi (aşağıdaki GÖRS
 Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 {GÖRSEL_KURALLARI}
+
+Ayrıca Instagram için:
+- "soru": okuru yoruma davet eden, bu haberlerden biriyle ilgili KISA ve tarafsız bir soru
+  (ör. "Sizce yeni asgari ücret yeterli mi?", "Milli maçı izlediniz mi, skoru nasıl buldunuz?").
+  Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
+  SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
+- "arama": insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
+  "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
-{{"etiketler": ["#...", "#..."],
+{{"soru": "...", "arama": ["...", "..."], "etiketler": ["#...", "#..."],
   "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
   "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
 
@@ -960,10 +976,78 @@ def headline_card(m, idx, size, ext="png"):
 CREDITS = []   # Wikimedia fotoğraf kaynakları (Instagram açıklamasına da yazılır)
 
 
+def _search_terms(res):
+    out = []
+    for t in res.get("arama") or []:
+        t = re.sub(r"\s+", " ", str(t).replace("#", "")).strip()
+        if 2 < len(t) <= 40 and t.lower() not in [o.lower() for o in out]:
+            out.append(t)
+    return out[:5]
+
+
+REEL_CARDS = []   # Reels/Story için haber kartları (karusel hazırlanırken doldurulur)
+IG_REELS = os.getenv("IG_REELS", "1") == "1"
+IG_STORY = os.getenv("IG_STORY", "1") == "1"
+
+
+def make_reel(cards, out, top_text, per=3.5, fade=0.4):
+    """Haber kartlarından dikey Reels videosu (ffmpeg, GitHub Actions'ta hazır). Sessiz ses kanalı eklenir."""
+    import subprocess
+    follow = os.path.join(HERE, "_ig_takip.jpg")
+    if not os.path.exists(follow):
+        brand.make_ig_follow(follow)
+    frames = []
+    for i, c in enumerate(cards + [follow]):
+        fp = os.path.join(HERE, f"_reel{i}.jpg")
+        brand.make_story_frame(c, fp, top_text if c != follow else "",
+                               f"{i + 1}/{len(cards)}" if c != follow else "")
+        frames.append(fp)
+    n = len(frames)
+    cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+    for f in frames:
+        cmd += ["-loop", "1", "-t", str(per + fade), "-framerate", "30", "-i", f]
+    cmd += ["-f", "lavfi", "-t", str(n * per + fade), "-i", "anullsrc=r=44100:cl=stereo"]
+    chains, last = [], "0:v"
+    for i in range(1, n):
+        lbl = f"v{i}"
+        chains.append(f"[{last}][{i}:v]xfade=transition=slideleft:duration={fade}:offset={i * per:.2f}[{lbl}]")
+        last = lbl
+    vf = ";".join(chains) + (";" if chains else "") + f"[{last}]format=yuv420p,scale=1080:1920[out]"
+    cmd += ["-filter_complex", vf, "-map", "[out]", "-map", f"{n}:a", "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "23", "-r", "30", "-c:a", "aac", "-b:a", "64k", "-shortest", "-movflags", "+faststart", out]
+    subprocess.run(cmd, check=True)
+    return out
+
+
+def instagram_extras(cards, caption, top_text):
+    """Reels + Story. Hata olursa sadece uyarı verir; karusel paylaşımını etkilemez."""
+    if not cards:
+        return
+    if IG_STORY:
+        try:
+            sp = brand.make_story_frame(cards[0], os.path.join(HERE, "_story.jpg"), top_text, "Tüm haberler profilde")
+            if DRY_RUN:
+                print(f"[insta] Story hazır: {sp}")
+            else:
+                insta.publish_story(sp)
+        except Exception as e:
+            print(f"[insta] ⚠️ Story paylaşılamadı: {e}")
+    if IG_REELS:
+        try:
+            vp = make_reel(cards, os.path.join(HERE, "_reel.mp4"), top_text)
+            if DRY_RUN:
+                print(f"[insta] Reels videosu hazır: {vp}")
+            else:
+                insta.publish_reel(vp, caption)
+        except Exception as e:
+            print(f"[insta] ⚠️ Reels paylaşılamadı: {e}")
+
+
 def instagram_flash(res, tags):
     """Her haber kendi fotoğraflı kartında + son slayt takip çağrısı."""
     cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
     slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
+    REEL_CARDS[:] = slides[:]
     if not slides:   # kart bilgisi gelmezse liste slaytı
         lst = os.path.join(HERE, "_ig_liste.jpg")
         brand.make_ig_list_slide(lst, "Öne Çıkanlar", res["maddeler"][:5])
@@ -973,18 +1057,19 @@ def instagram_flash(res, tags):
     slides.append(follow)
     first = cards[0]["baslik"] if cards else res["maddeler"][0]
     head = f"⚡ {first}\n👉 {len(res['maddeler'])} haber, kaydır"
-    cap = insta.make_caption(head, res["maddeler"], tags, credits=list(dict.fromkeys(CREDITS)))
+    cap = insta.make_caption(head, res["maddeler"], tags, credits=list(dict.fromkeys(CREDITS)),
+                             question=res.get("soru", ""), search=_search_terms(res))
     return slides, cap
 
 
 def instagram_daily(res, tags):
     """Kapak + 5 fotoğraflı manşet + kategori özet slaytları + takip çağrısı (en fazla 10)."""
     tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
-    cover = os.path.join(HERE, "_ig_kapak.jpg")
-    brand.make_ig_cover(cover, NOW)
-    slides = [cover]
+    # İLK SLAYT günün en çarpıcı manşeti (sabit kapak akışta durdurmuyor); tarih açıklamada yazıyor
+    slides = []
     for i, m in enumerate(res.get("mansetler", [])[:5], 1):
         slides.append(headline_card(m, 60 + i, brand.IG_SIZE, "jpg"))
+    REEL_CARDS[:] = slides[:]
     cats = [(c, l) for c, l in res["ozet"].items() if l]
     # kategori özetleri: 10 slayt sınırına sığacak şekilde 2-3 kategori bir slaytta
     room = max(1, 10 - len(slides) - 1)
@@ -1003,7 +1088,8 @@ def instagram_daily(res, tags):
     head = f"🗓 Günün Özeti | {tarih}\n" + (f"{top} ve günün diğer başlıkları 👉 kaydır" if top
                                             else "Bugün neler oldu? 👉 kaydır")
     cap = insta.make_caption(head, items, ["#günününözeti"] + list(tags),
-                             credits=list(dict.fromkeys(CREDITS)), bullet=False)
+                             credits=list(dict.fromkeys(CREDITS)), bullet=False,
+                             question=res.get("soru", ""), search=_search_terms(res))
     return slides[:10], cap
 
 
@@ -1063,6 +1149,9 @@ def main():
             print(f"[insta] slaytlar hazırlanamadı: {e}")
 
     if DRY_RUN:
+        if ig:
+            instagram_extras(REEL_CARDS, ig[1], "Flaş Haberler" if MODE == "flash" else
+                             f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}")
         print("\nDRY_RUN açık: paylaşılmadı. (geçmişe yazılmadı)")
         save_history(HISTORY, [])
         return
@@ -1082,6 +1171,8 @@ def main():
         except Exception as e:
             print(f"[insta] ❌ paylaşım başarısız: {e}")
             failed.append("Instagram")
+        instagram_extras(REEL_CARDS, ig[1], "Flaş Haberler" if MODE == "flash" else
+                         f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}")
         if MODE == "daily":
             insta.refresh_token()
     if MODE == "flash" and len(failed) < len([p for p in ("x", "instagram") if p in PLATFORMS]):
