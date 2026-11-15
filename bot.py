@@ -48,10 +48,14 @@ SOURCES = {
         ("TRT Haber", "https://www.trthaber.com/gundem_articles.rss"),
     ],
     "Siyaset": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=politika")],
-    "Ekonomi": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=ekonomi")],
-    "Dünya": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=dunya")],
-    "Teknoloji": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=bilim-teknoloji")],
-    "Spor": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=spor")],
+    "Ekonomi": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=ekonomi"),
+                ("TRT Haber", "https://www.trthaber.com/ekonomi_articles.rss")],
+    "Dünya": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=dunya"),
+              ("TRT Haber", "https://www.trthaber.com/dunya_articles.rss")],
+    "Teknoloji": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=bilim-teknoloji"),
+                  ("TRT Haber", "https://www.trthaber.com/bilim_teknoloji_articles.rss")],
+    "Spor": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=spor"),
+             ("TRT Haber", "https://www.trthaber.com/spor_articles.rss")],
     "Karışık": [   # kategorisiz genel akışlar (Claude kategorilere dağıtır)
         ("İHA", "https://www.iha.com.tr/rss"),
         ("TRT Haber", "https://www.trthaber.com/manset_articles.rss"),
@@ -65,7 +69,7 @@ BACKUP = {
     "Ekonomi": [("NTV", "https://www.ntv.com.tr/ekonomi.rss")],
     "Dünya": [("NTV", "https://www.ntv.com.tr/dunya.rss")],
     "Teknoloji": [("NTV", "https://www.ntv.com.tr/teknoloji.rss")],
-    "Spor": [("NTV", "https://www.ntv.com.tr/spor.rss")],
+    "Spor": [("NTV", "https://www.ntv.com.tr/sporskor.rss")],   # spor.rss boş geliyordu
 }
 MIN_PER_CATEGORY = 3
 FEED_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; NeHaberOzetBot/1.0; RSS reader)",
