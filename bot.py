@@ -72,7 +72,7 @@ FEED_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; NeHaberOzetBot/1.0; RSS 
                 "Accept": "application/rss+xml, application/xml, text/xml, */*"}
 CAT_ICON = {"Gündem": "🇹🇷", "Siyaset": "🏛", "Ekonomi": "💰", "Dünya": "🌍", "Teknoloji": "💻", "Spor": "⚽"}
 
-MODE = os.getenv("MODE", "daily")
+MODE = (os.getenv("MODE") or "daily").strip().lower()   # "Kaynak", "Flash" de çalışsın
 PLATFORMS = [x.strip().lower() for x in (os.getenv("PLATFORMS") or "x,instagram").split(",")]
 DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
 LONG_POST = os.getenv("LONG_POST", "1") == "1"
