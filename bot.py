@@ -45,14 +45,17 @@ ACCOUNT = brand.HANDLE
 SOURCES = {
     "Gündem": [
         ("AA", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
-        ("AA", "https://www.aa.com.tr/tr/rss/default?cat=politika"),
+        ("TRT Haber", "https://www.trthaber.com/gundem_articles.rss"),
     ],
+    "Siyaset": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=politika")],
     "Ekonomi": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=ekonomi")],
     "Dünya": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=dunya")],
     "Teknoloji": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=bilim-teknoloji")],
     "Spor": [("AA", "https://www.aa.com.tr/tr/rss/default?cat=spor")],
     "Karışık": [   # kategorisiz genel akışlar (Claude kategorilere dağıtır)
         ("İHA", "https://www.iha.com.tr/rss"),
+        ("TRT Haber", "https://www.trthaber.com/manset_articles.rss"),
+        ("Habertürk", "https://www.haberturk.com/rss"),
         # DHA / ANKA: doğru RSS adresleri bulununca buraya eklenecek
     ],
 }
@@ -67,7 +70,7 @@ BACKUP = {
 MIN_PER_CATEGORY = 3
 FEED_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; NeHaberOzetBot/1.0; RSS reader)",
                 "Accept": "application/rss+xml, application/xml, text/xml, */*"}
-CAT_ICON = {"Gündem": "🇹🇷", "Ekonomi": "💰", "Dünya": "🌍", "Teknoloji": "💻", "Spor": "⚽"}
+CAT_ICON = {"Gündem": "🇹🇷", "Siyaset": "🏛", "Ekonomi": "💰", "Dünya": "🌍", "Teknoloji": "💻", "Spor": "⚽"}
 
 MODE = os.getenv("MODE", "daily")
 PLATFORMS = [x.strip().lower() for x in (os.getenv("PLATFORMS") or "x,instagram").split(",")]
@@ -79,13 +82,15 @@ X_FLASH_ITEMS = int(os.getenv("X_FLASH_ITEMS", "4"))   # X flaşındaki haber sa
 MIN_SCORE = int(os.getenv("MIN_SCORE", "6"))   # 1-10 önem puanı; altındakiler elenir
 FLASH_CHARS = 170   # Premium yoksa sığmayan maddeler alt tweet (flood) olur
 if LONG_POST:   # Premium: tek uzun gönderi, daha çok ve uzun madde
-    DAILY_ITEMS = {"Gündem": 5, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}
-    DAILY_CHARS = 240
+    DAILY_ITEMS = {"Gündem": 7, "Siyaset": 4, "Ekonomi": 4, "Dünya": 4, "Teknoloji": 2, "Spor": 4}
+    DAILY_CHARS = 140
     X_DAILY_ITEMS = DAILY_ITEMS
 else:           # Premium yok: her tweete 2 madde sığsın -> ~8 tweetlik flood
-    DAILY_ITEMS = {"Gündem": 6, "Ekonomi": 3, "Dünya": 3, "Teknoloji": 2, "Spor": 3}   # Instagram
-    X_DAILY_ITEMS = {"Gündem": 4, "Ekonomi": 2, "Dünya": 2, "Teknoloji": 2, "Spor": 2}  # X (eski sayılar)
-    DAILY_CHARS = 125
+    # Instagram: çok sayıda kısa haber (slaytlarda kategori kategori)
+    DAILY_ITEMS = {"Gündem": 10, "Siyaset": 6, "Ekonomi": 5, "Dünya": 6, "Teknoloji": 3, "Spor": 6}
+    # X (Premium yok): her kategorinin en önemlileri; kısa maddeler tweete 2-3 tane sığar
+    X_DAILY_ITEMS = {"Gündem": 4, "Siyaset": 2, "Ekonomi": 2, "Dünya": 2, "Teknoloji": 1, "Spor": 3}
+    DAILY_CHARS = 100
 MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 TWEET_LIMIT = 280
 
@@ -369,7 +374,7 @@ DAHA ÖNCE PAYLAŞILANLAR:
 {json.dumps([h["h"] for h in HISTORY], ensure_ascii=False) if HISTORY else "(yok)"}
 {RULES}
 Ayrıca "kartlar" alanında maddelerle AYNI SIRAYLA her haber için görsel kart bilgisi ver:
-en fazla 70 karakterlik çarpıcı ama tarafsız bir manşet, kategorisi (Gündem/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
+en fazla 70 karakterlik çarpıcı ama tarafsız bir manşet, kategorisi (Gündem/Siyaset/Ekonomi/Dünya/Teknoloji/Spor) ve stok fotoğraf aramak için
 görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
 Haberin ana öznesi tanınmış GERÇEK bir kişiyse (siyasetçi, sporcu, sanatçı, iş insanı) "kisi" alanına
 adını Vikipedi'deki gibi tam yaz (ör. "Santiago Peña", "Cristiano Ronaldo"); değilse "" bırak.
@@ -415,11 +420,18 @@ def summarize_daily(news):
     counts = {c: n for c, n in DAILY_ITEMS.items() if c in news or "Karışık" in news}
     prompt = f"""Bugünün haberleri kategorilere ayrılmış olarak aşağıda. Her kategori için
 günün en önemli haberlerini seç. "Karışık" altındaki haberleri konusuna göre uygun kategoriye
-(Gündem/Ekonomi/Dünya/Teknoloji/Spor) yerleştir; çıktıda "Karışık" diye kategori olmasın.
+(Gündem/Siyaset/Ekonomi/Dünya/Teknoloji/Spor) yerleştir; çıktıda "Karışık" diye kategori olmasın.
+"Siyaset": parti, meclis, seçim, siyasetçi açıklamaları. "Gündem": Türkiye'deki diğer her şey (yasa/
+yönetmelik, kaza, hava, eğitim, sağlık, ilginç olaylar).
 Aynı olayı farklı ajanslardan gelse de tek madde olarak yaz. Her kategoride maddeleri ÖNEM SIRASIYLA
 yaz (en önemli en üstte). Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
-Her madde en fazla {DAILY_CHARS} karakter olsun (kısa ama bilgi dolu: kim, ne, rakam).
-{RULES}
+Her madde en fazla {DAILY_CHARS} karakter, TEK KISA CÜMLE olsun: manşet gibi net ve vurucu, rakam
+varsa mutlaka yaz (ör. "Zorunlu kış lastiği uygulaması yarın başlıyor.", "Real Madrid, Arda Güler'e
+yıllık 8 milyon euroluk 5 yıllık sözleşme teklif etti."). Gereksiz unvan, tarih ve ayrıntı yazma.
+Rutin tören/ziyaret/temenni haberleri yerine insanların konuşacağı, merak edeceği, hayatını etkileyen
+haberleri seç; kapsamlı ol, her kategoride farklı konulardan haber olsun.
+Türkçe, tarafsız, haber ajansı dili. Sadece verilen bilgiyi kullan; yorum, tahmin, abartı ekleme.
+Link, hashtag, emoji kullanma.
 Ayrıca günün EN ÖNEMLİ 5 haberi için (önce Türkiye haberleri önem sırasına göre, dünya haberleri en sonda) görsel kart bilgisi ver:
 en fazla 70 karakterlik manşet, kategori ve görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
 Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
@@ -1072,20 +1084,28 @@ def instagram_flash(res, tags):
     return slides, cap
 
 
+IG_DAILY_CARDS = 3   # Günün Özeti karuselinde fotoğraflı manşet sayısı (kalan slaytlar haber listesi)
+
+
 def instagram_daily(res, tags):
     """Kapak + 5 fotoğraflı manşet + kategori özet slaytları + takip çağrısı (en fazla 10)."""
     tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
     # İLK SLAYT günün en çarpıcı manşeti (sabit kapak akışta durdurmuyor); tarih açıklamada yazıyor
     slides = []
-    for i, m in enumerate(res.get("mansetler", [])[:5], 1):
+    for i, m in enumerate(res.get("mansetler", [])[:IG_DAILY_CARDS], 1):
         slides.append(headline_card(m, 60 + i, brand.IG_SIZE, "jpg"))
     REEL_CARDS[:] = slides[:]
     cats = [(c, l) for c, l in res["ozet"].items() if l]
-    # kategori özetleri: 10 slayt sınırına sığacak şekilde 2-3 kategori bir slaytta
-    room = max(1, 10 - len(slides) - 1)
-    k = min(room, len(cats))
-    size = -(-len(cats) // k) if k else 1          # yukarı yuvarla: sıralı gruplar
-    groups = [cats[i:i + size] for i in range(0, len(cats), size)]
+    room = max(1, 10 - len(slides) - 1)            # Instagram en fazla 10 slayt
+    # her kategori kendi slaytında (uzunsa 2 slayta bölünür); sığmazsa kategoriler birleştirilir
+    pages = [[(c, l[i:i + 7])] for c, l in cats for i in range(0, len(l), 7)]
+    if len(pages) > room:
+        pages = [[(c, l)] for c, l in cats]
+    if len(pages) > room:
+        k = room
+        size = -(-len(cats) // k)
+        pages = [cats[i:i + size] for i in range(0, len(cats), size)]
+    groups = pages
     for j, g in enumerate(groups):
         p = os.path.join(HERE, f"_ig_kat{j}.jpg")
         brand.make_ig_sections_slide(p, g)
@@ -1093,7 +1113,8 @@ def instagram_daily(res, tags):
     follow = os.path.join(HERE, "_ig_takip.jpg")
     brand.make_ig_follow(follow)
     slides.append(follow)
-    items = [f"{CAT_ICON.get(c, '')} {c}\n" + "\n".join(f"🔸 {x}" for x in l) for c, l in cats]
+    # açıklamada her kategorinin ilk 3 haberi (tamamı slaytlarda; 2200 karakter sınırı)
+    items = [f"{CAT_ICON.get(c, '')} {c}\n" + "\n".join(f"🔸 {x}" for x in l[:3]) for c, l in cats]
     top = res.get("mansetler", [{}])[0].get("baslik", "")
     head = f"🗓 Günün Özeti | {tarih}\n" + (f"{top} ve günün diğer başlıkları 👉 kaydır" if top
                                             else "Bugün neler oldu? 👉 kaydır")
@@ -1127,8 +1148,8 @@ def main():
         news = collect(24)
         if not news:
             sys.exit("Haber bulunamadı.")
-        flat = [dict(x, _kat=c) for c, items in _compact(news, per_cat=20).items() for x in items][:110]
-        ranked = rank_news(flat, sum(DAILY_ITEMS.values()) + 12)
+        flat = [dict(x, _kat=c) for c, items in _compact(news, per_cat=25).items() for x in items][:160]
+        ranked = rank_news(flat, sum(DAILY_ITEMS.values()) + 20)
         if ranked:
             news = {}
             for x in ranked:
