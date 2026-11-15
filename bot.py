@@ -990,6 +990,16 @@ IG_REELS = os.getenv("IG_REELS", "1") == "1"
 IG_STORY = os.getenv("IG_STORY", "1") == "1"
 
 
+def _ffmpeg():
+    """GitHub'ın ubuntu imajında ffmpeg yok -> pip'teki imageio-ffmpeg'in hazır ffmpeg'i kullanılır."""
+    import shutil
+    exe = os.getenv("FFMPEG_EXE") or shutil.which("ffmpeg")
+    if exe:
+        return exe
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
 def make_reel(cards, out, top_text, per=3.5, fade=0.4):
     """Haber kartlarından dikey Reels videosu (ffmpeg, GitHub Actions'ta hazır). Sessiz ses kanalı eklenir."""
     import subprocess
@@ -1003,7 +1013,7 @@ def make_reel(cards, out, top_text, per=3.5, fade=0.4):
                                f"{i + 1}/{len(cards)}" if c != follow else "")
         frames.append(fp)
     n = len(frames)
-    cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+    cmd = [_ffmpeg(), "-y", "-loglevel", "error"]
     for f in frames:
         cmd += ["-loop", "1", "-t", str(per + fade), "-framerate", "30", "-i", f]
     cmd += ["-f", "lavfi", "-t", str(n * per + fade), "-i", "anullsrc=r=44100:cl=stereo"]

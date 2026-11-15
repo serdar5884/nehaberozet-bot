@@ -84,17 +84,37 @@ def _wait(container_id, tries=20, delay=3):
     raise RuntimeError("Instagram medya işleme zaman aşımı")
 
 
+def _carousel_item(uid, path, n, tries=3):
+    """Tek slayt. Instagram görseli imgbb'den çekemezse (hata 9004, geçici) bekleyip yeniden yükler.
+    3 denemede olmazsa o slayt atlanır, karusel kalan slaytlarla paylaşılır."""
+    for attempt in range(1, tries + 1):
+        try:
+            u = upload_public(path)
+            if attempt > 1:
+                time.sleep(5)          # imgbb'nin görseli dağıtması için kısa süre
+            r = requests.post(f"{API}/{uid}/media", timeout=60, data={
+                "image_url": u, "is_carousel_item": "true", "access_token": IG_TOKEN})
+            cid = _check(r, f"{n}. slayt")["id"]
+            _wait(cid)
+            return cid, u
+        except Exception as e:
+            print(f"[insta] {n}. slayt deneme {attempt}/{tries} başarısız: {str(e)[:160]}")
+            time.sleep(8 * attempt)
+    print(f"[insta] ⚠️ {n}. slayt atlandı")
+    return None, None
+
+
 def publish_carousel(image_paths, caption):
     uid = _user_id()
-    urls = [upload_public(p) for p in image_paths[:10]]
-    print(f"[insta] {len(urls)} görsel yüklendi")
-    children = []
-    for u in urls:
-        r = requests.post(f"{API}/{uid}/media", timeout=60, data={
-            "image_url": u, "is_carousel_item": "true", "access_token": IG_TOKEN})
-        cid = _check(r, "slayt oluşturma")["id"]
-        _wait(cid)
-        children.append(cid)
+    urls, children = [], []
+    for n, p in enumerate(image_paths[:10], 1):
+        cid, u = _carousel_item(uid, p, n)
+        if cid:
+            children.append(cid)
+            urls.append(u)
+    print(f"[insta] {len(children)}/{min(len(image_paths), 10)} slayt hazır")
+    if not children:
+        raise RuntimeError("hiçbir slayt Instagram'a yüklenemedi")
     if len(children) == 1:   # tek görsel: normal gönderi
         r = requests.post(f"{API}/{uid}/media", timeout=60, data={
             "image_url": urls[0], "caption": caption, "access_token": IG_TOKEN})
