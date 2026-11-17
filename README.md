@@ -70,3 +70,8 @@ Her paylaşımda karuselin yanında haber kartlarından otomatik **Reels** video
 haberin **Story**'si de paylaşılır. Video, Instagram indirebilsin diye 1 saatliğine litterbox.catbox.moe'ye
 (olmazsa tmpfiles.org) yüklenir. Kapatmak için Variables: `IG_REELS` = `0`, `IG_STORY` = `0`.
 Açıklamalara habere uygun bir yorum sorusu (💬) ve Instagram aramasında çıkmak için arama ifadeleri (🔎) eklenir.
+
+### Reels müziği
+Flaşlarda ana gönderi müzikli Reels'tir (Reels olmazsa karusele döner; `REELS_MAIN` = `flash`).
+Müzik: `ses/haber.mp3` varsa o çalar (Pixabay Music'ten telifsiz bir "news" parçası indirip bu adla
+koyman yeterli). Dosya yoksa bot saat tıkırtılı bir haber fonu kendisi üretir.

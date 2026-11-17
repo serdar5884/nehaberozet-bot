@@ -166,12 +166,42 @@ def upload_video(path):
     raise RuntimeError("video yüklenemedi: " + " | ".join(errors))
 
 
-def publish_reel(video_path, caption):
-    """Reels: yeni kişilere ulaşmanın ana yolu. Akışta da görünür (share_to_feed)."""
+RUPLOAD = "https://rupload.facebook.com/ig-api-upload/" + _VER
+
+
+def _reel_direct(uid, video_path, caption, cover_path=None):
+    """Kabul Kapısı'ndaki yöntem: video doğrudan Instagram'ın sunucusuna yüklenir (aracı site yok)."""
+    data = {"media_type": "REELS", "upload_type": "resumable", "caption": caption, "share_to_feed": "true"}
+    if cover_path:
+        data["cover_url"] = upload_public(cover_path)
+    r = requests.post(f"{API}/{uid}/media", timeout=60, data=dict(data, access_token=IG_TOKEN))
+    j = _check(r, "Reels kapsayıcısı")
+    cid = j["id"]
+    size = os.path.getsize(video_path)
+    with open(video_path, "rb") as f:
+        r = requests.post(j.get("uri") or f"{RUPLOAD}/{cid}", data=f.read(), timeout=300, headers={
+            "Authorization": f"OAuth {IG_TOKEN}", "offset": "0", "file_size": str(size)})
+    _check(r, "video yükleme")
+    print(f"[insta] video yüklendi ({size // 1024} KB), işleniyor...")
+    _wait(cid, 60, 5)
+    r = requests.post(f"{API}/{uid}/media_publish", timeout=60, data={"creation_id": cid, "access_token": IG_TOKEN})
+    mid = _check(r, "Reels yayınlama")["id"]
+    print(f"[insta] ✅ Reels paylaşıldı (medya id: {mid})")
+    return mid
+
+
+def publish_reel(video_path, caption, cover_path=None):
+    """Reels: yeni kişilere ulaşmanın ana yolu. Akışta da görünür (share_to_feed).
+    Önce doğrudan yükleme; olmazsa geçici dosya sitesi üzerinden."""
+    uid = _user_id()
+    try:
+        return _reel_direct(uid, video_path, caption, cover_path)
+    except Exception as e:
+        print(f"[insta] doğrudan yükleme olmadı ({str(e)[:150]}), geçici site deneniyor")
     url = upload_video(video_path)
     print(f"[insta] video yüklendi: {url}")
-    return _publish(_user_id(), {"media_type": "REELS", "video_url": url, "caption": caption,
-                                 "share_to_feed": "true"}, "Reels", tries=60, delay=5)
+    return _publish(uid, {"media_type": "REELS", "video_url": url, "caption": caption,
+                          "share_to_feed": "true"}, "Reels", tries=60, delay=5)
 
 
 def publish_story(image_path):
@@ -179,7 +209,13 @@ def publish_story(image_path):
 
 
 # ---------------------------------------------------------------------------
-def make_caption(head, items, tags, foot="Özet Haberler için Takip Et & 🔔 Bildirimleri Aç",
+# Paylaşım ve kaydetme çağrısı (Kabul Kapısı'ndaki "etiketle / gönder" çağrılarının haber versiyonu)
+CTA = ("📌 Kaydet, sonra oku\n"
+       "👇 Bu haberleri duyması gereken birini etiketle\n"
+       "📤 Sevdiklerine gönder, onlar da haberdar olsun")
+
+
+def make_caption(head, items, tags, foot=CTA + "\n\nÖzet Haberler için Takip Et & 🔔 Bildirimleri Aç",
                  credits=(), bullet=True, question="", search=()):
     alltags = []
     for t in list(tags) + BASE_TAGS:

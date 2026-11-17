@@ -1048,8 +1048,31 @@ def _ffmpeg():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def make_reel(cards, out, top_text, per=3.5, fade=0.4):
-    """Haber kartlarından dikey Reels videosu (ffmpeg, GitHub Actions'ta hazır). Sessiz ses kanalı eklenir."""
+SES = os.path.join(HERE, "ses", "haber.mp3")   # istersen Pixabay Music'ten telifsiz bir haber müziği koy
+
+
+def _ses(sure):
+    """(ffmpeg girdi argümanları, ses filtresi). ses/haber.mp3 varsa o, yoksa saat tıkırtılı haber fonu."""
+    fade = f"afade=t=in:d=0.6,afade=t=out:st={max(0.5, sure - 1.5):.2f}:d=1.5,loudnorm=I=-16:TP=-1.5"
+    if os.path.exists(SES):
+        return ["-stream_loop", "-1", "-t", f"{sure + 1:.2f}", "-i", SES], fade
+    beat = 60 / 112          # 112 vuruş/dk
+    expr = (f"0.10*sin(2*PI*1400*t)*exp(-90*mod(t,{beat / 2}))"                 # saat tıkırtısı
+            f"+0.22*sin(2*PI*55*t)*exp(-7*mod(t,{beat}))"                      # bas vuruşu
+            f"+0.028*(sin(2*PI*220*t)+sin(2*PI*261.63*t)+sin(2*PI*329.63*t))"  # La minör fon
+            f"*(0.6+0.4*sin(2*PI*0.25*t))")
+    return (["-f", "lavfi", "-i", f"aevalsrc='{expr}|{expr}':s=44100:d={sure + 1:.2f}"],
+            "lowpass=f=5000," + fade)
+
+
+def okuma_suresi(metin, en_az=3.5, en_cok=6.0):
+    """Manşeti rahat okuyacak kadar süre (~2.7 kelime/sn + 1.5 sn)."""
+    return round(max(en_az, min(en_cok, len(str(metin).split()) / 2.7 + 1.5)), 1)
+
+
+def make_reel(cards, out, top_text, texts=None, fade=0.5):
+    """Haber kartlarından müzikli dikey Reels (Kabul Kapısı'ndaki gibi): her kart hafif yakınlaşır,
+    okuma süresi kadar ekranda kalır, kartlar arası yumuşak geçiş. ffmpeg + sessiz değil, fon müziği."""
     import subprocess
     follow = os.path.join(HERE, "_ig_takip.jpg")
     if not os.path.exists(follow):
@@ -1060,45 +1083,80 @@ def make_reel(cards, out, top_text, per=3.5, fade=0.4):
         brand.make_story_frame(c, fp, top_text if c != follow else "",
                                f"{i + 1}/{len(cards)}" if c != follow else "")
         frames.append(fp)
-    n = len(frames)
+    texts = list(texts or [])
+    durs = [okuma_suresi(texts[i]) if i < len(texts) else 4.0 for i in range(len(cards))] + [2.5]
+    fr = 30
     cmd = [_ffmpeg(), "-y", "-loglevel", "error"]
-    for f in frames:
-        cmd += ["-loop", "1", "-t", str(per + fade), "-framerate", "30", "-i", f]
-    cmd += ["-f", "lavfi", "-t", str(n * per + fade), "-i", "anullsrc=r=44100:cl=stereo"]
-    chains, last = [], "0:v"
-    for i in range(1, n):
-        lbl = f"v{i}"
-        chains.append(f"[{last}][{i}:v]xfade=transition=slideleft:duration={fade}:offset={i * per:.2f}[{lbl}]")
-        last = lbl
-    vf = ";".join(chains) + (";" if chains else "") + f"[{last}]format=yuv420p,scale=1080:1920[out]"
-    cmd += ["-filter_complex", vf, "-map", "[out]", "-map", f"{n}:a", "-c:v", "libx264", "-preset", "veryfast",
-            "-crf", "23", "-r", "30", "-c:a", "aac", "-b:a", "64k", "-shortest", "-movflags", "+faststart", out]
+    for f, d in zip(frames, durs):
+        cmd += ["-loop", "1", "-t", f"{d:.2f}", "-framerate", str(fr), "-i", f]
+    total = sum(durs) - fade * (len(frames) - 1)
+    ain, af = _ses(total)
+    cmd += ain
+    fc = []
+    for i, d in enumerate(durs):   # hafif yakınlaşma (Ken Burns)
+        n = int(d * fr) + 2
+        fc.append(f"[{i}:v]scale=2160:-1,zoompan=z='min(zoom+0.0007,1.06)':d={n}:"
+                  f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fr},setsar=1,format=yuv420p[v{i}]")
+    last, ofs = "[v0]", 0.0
+    for i in range(1, len(frames)):
+        ofs += durs[i - 1] - fade
+        fc.append(f"{last}[v{i}]xfade=transition=fade:duration={fade}:offset={ofs:.2f}[x{i}]")
+        last = f"[x{i}]"
+    fc.append(f"[{len(frames)}:a]{af}[a]")
+    cmd += ["-filter_complex", ";".join(fc), "-map", last, "-map", "[a]", "-t", f"{total:.2f}",
+            "-r", str(fr), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", out]
     subprocess.run(cmd, check=True)
     return out
 
 
-def instagram_extras(cards, caption, top_text):
-    """Reels + Story. Hata olursa sadece uyarı verir; karusel paylaşımını etkilemez."""
-    if not cards:
-        return
-    if IG_STORY:
+REEL_TEXTS = []    # Reels'te her kartın okuma süresi için manşetler
+REELS_MAIN = os.getenv("REELS_MAIN", "flash").split(",")   # bu modlarda ana gönderi Reels olur
+
+
+def instagram_post(ig):
+    """Kabul Kapısı düzeni: flaşta ana gönderi müzikli Reels (karusel sadece Reels olmazsa);
+    gün özetinde 38 haberlik karusel + manşet Reels'i. Her paylaşımda ilk haber Story olur.
+    Dönüş: Instagram'da ana gönderi paylaşıldı mı."""
+    slides, cap = ig
+    top = "Flaş Haberler" if MODE == "flash" else f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}"
+    cards = REEL_CARDS[:]
+    reel = None
+    if IG_REELS and cards:
         try:
-            sp = brand.make_story_frame(cards[0], os.path.join(HERE, "_story.jpg"), top_text, "Tüm haberler profilde")
-            if DRY_RUN:
-                print(f"[insta] Story hazır: {sp}")
-            else:
-                insta.publish_story(sp)
+            reel = make_reel(cards, os.path.join(HERE, "_reel.mp4"), top, REEL_TEXTS)
+            print(f"[insta] Reels videosu hazır: {reel}")
         except Exception as e:
-            print(f"[insta] ⚠️ Story paylaşılamadı: {e}")
-    if IG_REELS:
+            print(f"[insta] ⚠️ Reels videosu hazırlanamadı: {e}")
+    if DRY_RUN:
+        sp = brand.make_story_frame(cards[0], os.path.join(HERE, "_story.jpg"), top, "Tüm haberler profilde") if cards else None
+        print(f"[insta] DRY_RUN: Story {sp} | Reels {reel} | karusel {len(slides)} slayt")
+        return True
+    posted = reel_ok = False
+    if reel and MODE in REELS_MAIN:          # flaş: Reels ana gönderi
         try:
-            vp = make_reel(cards, os.path.join(HERE, "_reel.mp4"), top_text)
-            if DRY_RUN:
-                print(f"[insta] Reels videosu hazır: {vp}")
-            else:
-                insta.publish_reel(vp, caption)
+            insta.publish_reel(reel, cap, cards[0])
+            posted = reel_ok = True
+        except Exception as e:
+            print(f"[insta] ⚠️ Reels paylaşılamadı, karusel paylaşılacak: {e}")
+    if not posted:
+        try:
+            insta.publish_carousel(slides, cap)
+            posted = True
+        except Exception as e:
+            print(f"[insta] ❌ karusel paylaşılamadı: {e}")
+    if reel and not reel_ok and MODE not in REELS_MAIN:   # gün özeti: karuselin yanında Reels
+        try:
+            insta.publish_reel(reel, cap, cards[0])
         except Exception as e:
             print(f"[insta] ⚠️ Reels paylaşılamadı: {e}")
+    if IG_STORY and cards:
+        try:
+            insta.publish_story(brand.make_story_frame(cards[0], os.path.join(HERE, "_story.jpg"), top,
+                                                       "Tüm haberler profilde"))
+        except Exception as e:
+            print(f"[insta] ⚠️ Story paylaşılamadı: {e}")
+    return posted
 
 
 def instagram_flash(res, tags):
@@ -1106,6 +1164,7 @@ def instagram_flash(res, tags):
     cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
     slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
     REEL_CARDS[:] = slides[:]
+    REEL_TEXTS[:] = [m.get("baslik", "") for m in cards[:8]]
     if not slides:   # kart bilgisi gelmezse liste slaytı
         lst = os.path.join(HERE, "_ig_liste.jpg")
         brand.make_ig_list_slide(lst, "Öne Çıkanlar", res["maddeler"][:5])
@@ -1114,7 +1173,7 @@ def instagram_flash(res, tags):
     brand.make_ig_follow(follow)
     slides.append(follow)
     first = cards[0]["baslik"] if cards else res["maddeler"][0]
-    head = f"⚡ {first}\n👉 {len(res['maddeler'])} haber, kaydır"
+    head = f"⚡ {first}\n👉 {len(res['maddeler'])} haber" + (", videoda" if IG_REELS else ", kaydır")
     cap = insta.make_caption(head, res["maddeler"], tags, credits=list(dict.fromkeys(CREDITS)),
                              question=res.get("soru", ""), search=_search_terms(res))
     return slides, cap
@@ -1131,6 +1190,7 @@ def instagram_daily(res, tags):
     for i, m in enumerate(res.get("mansetler", [])[:IG_DAILY_CARDS], 1):
         slides.append(headline_card(m, 60 + i, brand.IG_SIZE, "jpg"))
     REEL_CARDS[:] = slides[:]
+    REEL_TEXTS[:] = [m.get("baslik", "") for m in res.get("mansetler", [])[:IG_DAILY_CARDS]]
     cats = [(c, l) for c, l in res["ozet"].items() if l]
     room = max(1, 10 - len(slides) - 1)            # Instagram en fazla 10 slayt
     # her kategori kendi slaytında (uzunsa 2 slayta bölünür); sığmazsa kategoriler birleştirilir
@@ -1217,8 +1277,7 @@ def main():
 
     if DRY_RUN:
         if ig:
-            instagram_extras(REEL_CARDS, ig[1], "Flaş Haberler" if MODE == "flash" else
-                             f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}")
+            instagram_post(ig)
         print("\nDRY_RUN açık: paylaşılmadı. (geçmişe yazılmadı)")
         save_history(HISTORY, [])
         return
@@ -1233,13 +1292,8 @@ def main():
     else:
         print("[X] bu çalışmada X atlandı")
     if ig:
-        try:
-            insta.publish_carousel(*ig)
-        except Exception as e:
-            print(f"[insta] ❌ paylaşım başarısız: {e}")
+        if not instagram_post(ig):
             failed.append("Instagram")
-        instagram_extras(REEL_CARDS, ig[1], "Flaş Haberler" if MODE == "flash" else
-                         f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}")
         if MODE == "daily":
             insta.refresh_token()
     if MODE == "flash" and len(failed) < len([p for p in ("x", "instagram") if p in PLATFORMS]):
