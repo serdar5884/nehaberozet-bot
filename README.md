@@ -73,7 +73,7 @@ Açıklamalara habere uygun bir yorum sorusu (💬) ve Instagram aramasında ç�
 
 ### Reels müziği
 Flaşlarda ana gönderi müzikli Reels'tir (Reels olmazsa karusele döner; `REELS_MAIN` = `flash`).
-Müzik: `ses/haber.mp3` varsa o çalar (Pixabay Music'ten telifsiz bir "news" parçası indirip bu adla
+Müzik: flaşta `ses/flas.mp3` (Breaking News), gün/hafta özetinde `ses/ozet.mp3` (News Music) — Pixabay, nastelbom.
 koyman yeterli). Dosya yoksa bot saat tıkırtılı bir haber fonu kendisi üretir.
 
 ## Haftanın Özeti (Pazar)

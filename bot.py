@@ -1048,14 +1048,18 @@ def _ffmpeg():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
-SES = os.path.join(HERE, "ses", "haber.mp3")   # istersen Pixabay Music'ten telifsiz bir haber müziği koy
+# Reels müzikleri (Pixabay, nastelbom): flaşta "Breaking News", gün/hafta özetinde "News Music"
+SES_FLAS = os.path.join(HERE, "ses", "flas.mp3")
+SES_OZET = os.path.join(HERE, "ses", "ozet.mp3")
 
 
 def _ses(sure):
-    """(ffmpeg girdi argümanları, ses filtresi). ses/haber.mp3 varsa o, yoksa saat tıkırtılı haber fonu."""
-    fade = f"afade=t=in:d=0.6,afade=t=out:st={max(0.5, sure - 1.5):.2f}:d=1.5,loudnorm=I=-16:TP=-1.5"
-    if os.path.exists(SES):
-        return ["-stream_loop", "-1", "-t", f"{sure + 1:.2f}", "-i", SES], fade
+    """(ffmpeg girdi argümanları, ses filtresi). Mod'a uygun müzik; dosya yoksa üretilen haber fonu."""
+    fade = f"afade=t=in:d=0.3,afade=t=out:st={max(0.5, sure - 1.5):.2f}:d=1.5,loudnorm=I=-16:TP=-1.5"
+    sec = [SES_FLAS, SES_OZET] if MODE == "flash" else [SES_OZET, SES_FLAS]
+    muzik = next((f for f in sec if os.path.exists(f)), None)
+    if muzik:
+        return ["-stream_loop", "-1", "-t", f"{sure + 1:.2f}", "-i", muzik], fade
     beat = 60 / 112          # 112 vuruş/dk
     expr = (f"0.10*sin(2*PI*1400*t)*exp(-90*mod(t,{beat / 2}))"                 # saat tıkırtısı
             f"+0.22*sin(2*PI*55*t)*exp(-7*mod(t,{beat}))"                      # bas vuruşu
