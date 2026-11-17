@@ -614,7 +614,8 @@ def _download(url, idx):
 
 TR_WORDS = ("turkey", "turkish", "türkiye", "istanbul", "ankara", "izmir", "antalya", "bosphorus",
             "anatolia", "cappadocia", "trabzon", "bursa", "konya", "erzurum", "turkish flag")
-FOREIGN_WORDS = ("czech", "switzerland", "swiss", "austria", "glarus", "sweden", "norway", "denmark",
+FOREIGN_WORDS = ("dollar", "dollars", "euro", "euros", "usd", "eur", "pound", "yen", "yuan", "franklin",
+                 "washington", "czech", "switzerland", "swiss", "austria", "glarus", "sweden", "norway", "denmark",
                  "finland", "belgium", "portugal", "greece", "hungary", "romania", "bulgaria",
                  "usa", "america", "american", "sheriff", "nypd", "fbi", "uk", "british", "london",
                  "england", "germany", "german", "polizei", "france", "french", "paris", "italy",
@@ -1068,8 +1069,20 @@ SABIT_GORSEL = [
 ]
 
 
+# Türkiye'deki para/ekonomi haberleri: dolar değil Türk lirası fotoğrafı
+TL_KELIMELER = ("butce", "maas", "asgari ucret", "zam", "enflasyon", "faiz", "vergi", "emekli", "lira", " tl ",
+                "fiyat", "kira", "borc", "kredi", "ikramiye", "ihracat", "ithalat", "cari acik", "harcama",
+                "gelir", "odeme", "destek odemesi", "tesvik", "hazine", "merkez bankasi", "akaryakit",
+                "dogalgaz", "elektrik tarifesi", "memur", "ucret", "milyar", "milyon lira", "ekonomi")
+TL_GORSEL = {"gorsel": "turkish lira banknotes", "gorsel_ana": "lira", "gorsel_yedek": "turkish lira money",
+             "turkiye": True}
+
+
 def _sabit(m):
     b = " " + _fold(m.get("baslik", "")) + " "
+    if m.get("turkiye", True) and (m.get("kategori") == "Ekonomi" or any(re.search(rf"\b{w.strip()}", b) for w in TL_KELIMELER)) \
+            and not any(re.search(rf"\b{w}", b) for words, _ in SABIT_GORSEL for w in words):
+        return dict(m, **TL_GORSEL, yer_yeterli=False)
     for words, g in SABIT_GORSEL:
         if any(re.search(rf"\b{w}", b) for w in words):
             return dict(m, **g, yer_yeterli=False)
