@@ -241,6 +241,8 @@ GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
   ülkede çekildiği belli oluyor). Bunun yerine olayı anlatan NESNE yakın çekimi seç: "judge gavel",
   "handcuffs", "court documents", "money banknotes", "ambulance lights", "road accident car".
 - İnsan (özellikle kadın) içeren görsel arama; fotoğraf nesne ya da olay odaklı olsun.
+- Belge, kâğıt, sertifika, gazete, tabela gibi ÜZERİNDE YAZI olan nesneler seçme (yabancı dilde yazı çıkıyor).
+- Soruşturma, gözaltı, tutuklama, operasyon haberlerinde "gorsel_ana" "handcuffs" ya da "gavel" olsun.
 - Türkiye haberlerinde "gorsel" aramasına mümkünse Türkiye'ye özgü bir öğe ekle
   ("Istanbul", "Turkish", "Turkey") ve yabancı ülkeyi ele veren konulardan kaçın
   (yabancı polis/asker üniforması, yabancı plaka/bayrak/tabela).
@@ -670,6 +672,11 @@ FOREIGN_LOOK_WORDS = ("architecture", "palace", "cathedral", "church", "basilica
                       "skyline", "cityscape", "old town", "town", "village", "street", "houses", "capitol",
                       "parliament", "city hall", "justice palace", "courthouse", "building", "buildings",
                       "european", "gothic", "baroque", "neoclassical", "tower", "bridge")
+# Üzerinde (yabancı dilde) yazı olan, habere ilgisiz anlam katan fotoğraflar
+TEXT_WORDS = ("certificate", "divorce", "marriage", "wedding", "diploma", "newspaper", "newspapers", "letter",
+              "letters", "alphabet", "typography", "text", "word", "words", "sign", "signboard", "poster",
+              "label", "notebook", "handwriting", "calligraphy", "menu", "receipt", "invoice", "passport",
+              "visa", "ticket", "card", "greeting", "quote", "font", "lettering", "blackboard", "chalkboard")
 PEOPLE_WORDS = ("woman", "women", "girl", "girls", "lady", "female", "model", "people", "person")
 BEACH_WORDS = ("beach", "pool", "swimming", "sunbathing", "summer")
 
@@ -768,7 +775,7 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
         # ana nesne verildiyse o zorunlu (yeterli); verilmediyse aramanın kelimeleri kontrol edilir
         base = (lambda h, q: _relevant(h, must)) if must else _relevant
         # fantastik/çizim görseller hiç seçilmez; ciddi haberlerde tatil/eğlence havası taşıyanlar da elenir
-        bad = UNREAL_WORDS + CLUB_WORDS + (LEISURE_WORDS if serious else ())
+        bad = UNREAL_WORDS + CLUB_WORDS + TEXT_WORDS + (LEISURE_WORDS if serious else ())
         # ciddi haberde ana nesne yetmez, olayın kendisi de görünmeli (tren + kaza / enkaz / kurtarma ...)
         rel = lambda h, q: (base(h, q) and not _has(h, bad)
                             and (not serious or _has(h, SERIOUS_WORDS) or _relevant(h, q, strict=True)))
@@ -1028,7 +1035,28 @@ def local_photo(m, idx):
 _PHOTO_CACHE = {}
 
 
+# Bu kelimeler başlıkta geçerse görsel aramasını Claude'a bırakmadan sabitle (yanlış belge/sertifika
+# fotoğrafı gibi alakasız seçimler olmasın)
+SABIT_GORSEL = [
+    (("sorusturma", "gozalti", "tutuklandi", "tutuklu", "tutuklama", "operasyon", "supheli", "iddianame",
+      "yakalandi", "dolandiricilik", "rusvet", "kacakcilik", "para aklama"),
+     {"gorsel": "handcuffs close up", "gorsel_ana": "handcuffs", "gorsel_yedek": "police car lights night"}),
+    (("dava", "mahkeme", "hakim", "yargilama", "durusma", "hapis cezasi", "beraat", "karar durusmasi"),
+     {"gorsel": "judge gavel courtroom", "gorsel_ana": "gavel", "gorsel_yedek": "gavel wooden table"}),
+]
+
+
+def _sabit(m):
+    b = " " + _fold(m.get("baslik", "")) + " "
+    for words, g in SABIT_GORSEL:
+        if any(re.search(rf"\b{w}", b) for w in words):
+            return dict(m, **g, yer_yeterli=False)
+    return m
+
+
 def _photo_for(m, idx):
+    if not m.get("kisi"):
+        m = _sabit(m)
     """(dosya, kaynak notu, temsili_mi). Aynı haber için X ve Instagram aynı fotoğrafı kullanır."""
     key = (m.get("kisi", ""), m.get("takim", ""), m.get("yer", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("ciddi"))
     if key not in _PHOTO_CACHE:
