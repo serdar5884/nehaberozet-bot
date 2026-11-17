@@ -622,7 +622,7 @@ FOREIGN_WORDS = ("czech", "switzerland", "swiss", "austria", "glarus", "sweden",
                  "australia", "new york", "california", "texas", "europe", "eu", "netherlands",
                  "poland", "ukraine", "israel", "iran", "egypt", "dubai", "thailand")
 UNREAL_WORDS = ("fantasy", "fairytale", "fairy", "illustration", "cartoon", "drawing", "digital art",
-                "render", "3d", "anime", "surreal", "magic", "mystical", "ai generated", "artificial intelligence",
+                "render", "rendering", "3d", "3d render", "cgi", "isolated", "black background", "anime", "surreal", "magic", "mystical", "ai generated", "artificial intelligence",
                 # gerçek haber fotoğrafı olmayanlar: duvar kâğıdı, doku, gösteri, tatbikat, maket, oyuncak
                 "wallpaper", "background", "backgrounds", "texture", "pattern", "desktop", "airshow",
                 "air show", "exercise", "drill", "demo", "demonstration", "museum", "toy", "toys", "model",
@@ -999,11 +999,33 @@ def person_photo(name, idx):
 KONU_DIR = os.path.join(HERE, "gorseller", "konu")
 KONULAR = {
     # konu: (Türkçe başlık kelimeleri, Claude'un İngilizce görsel kelimeleri)
+    "secim": (("secim", "sandik", "kongre", "kurultay", "oy kullan", "referandum", "sandiga"), ("ballot",)),
     "kar": (("kar", "kar yagisi", "kar yagisinin", "karla", "kardan", "kar nedeniyle", "tipi", "cig", "buzlanma",
              "kar tatili", "kar kalinligi", "kara kis", "kar yagdi", "kar etkili"),
             ("snow", "snowfall", "snowstorm", "blizzard", "snowy", "snowplow", "winter storm", "icy road")),
 }
 _USED_LOCAL = set()
+
+# Bu konularda stok fotoğraf yerine Wikimedia'dan TÜRKİYE'ye ait gerçek fotoğraf aranır
+# (başlık kelimeleri, Wikimedia araması — aramadaki tüm kelimeler fotoğraf açıklamasında geçmeli)
+WIKI_KONU = [
+    (("secim", "sandik", "kongre", "kurultay", "oy kullan", "oy verme", "aday", "ysk", "referandum",
+      "il baskanligi", "genel baskanlik", "sandiga"), ("ballot box Turkey", "Turkish election ballot")),
+    (("tbmm", "meclis", "genel kurul", "kanun teklifi", "milletvekili", "yasa teklifi"),
+     ("Grand National Assembly of Turkey",)),
+]
+
+
+def wiki_konu_photo(m, idx):
+    b = " " + _fold(m.get("baslik", "")) + " "
+    for words, queries in WIKI_KONU:
+        if any(re.search(rf"\b{w}", b) for w in words):
+            for q in queries:
+                photo, credit = place_photo(q, "", idx, True)
+                if photo:
+                    return photo, credit
+            return None, None
+    return None, None
 
 
 def _konu_bul(m):
@@ -1065,6 +1087,8 @@ def _photo_for(m, idx):
             _PHOTO_CACHE[key] = (local, None, True)
             return _PHOTO_CACHE[key]
         photo, credit = person_photo(m.get("kisi", ""), idx)
+        if not photo:   # seçim/kongre -> Türkiye'deki sandık, meclis -> TBMM (Wikimedia, gerçek fotoğraf)
+            photo, credit = wiki_konu_photo(m, idx)
         if not photo and m.get("takim"):
             # takım haberi: o takımın Wikimedia'daki gerçek fotoğrafı (ör. Türkiye milli takımı)
             photo, credit = place_photo(m["takim"], "", idx, True)
