@@ -1119,7 +1119,8 @@ def instagram_post(ig):
     gün özetinde 38 haberlik karusel + manşet Reels'i. Her paylaşımda ilk haber Story olur.
     Dönüş: Instagram'da ana gönderi paylaşıldı mı."""
     slides, cap = ig
-    top = "Flaş Haberler" if MODE == "flash" else f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}"
+    top = ("Flaş Haberler" if MODE == "flash" else "Haftanın Özeti" if MODE == "haftalik"
+           else f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}")
     cards = REEL_CARDS[:]
     reel = None
     if IG_REELS and cards:
@@ -1220,15 +1221,135 @@ def instagram_daily(res, tags):
     return slides[:10], cap
 
 
+# ---------------------------------------------------------------------------
+# HAFTANIN ÖNEMLİ HABERLERİ (Kabul Kapısı'ndaki Pazar derlemesi gibi)
+# Her gece gün özeti hafta.json'a kaydedilir; Pazar 14:00 flaşı yerine haftanın 10 önemli haberi paylaşılır.
+# ---------------------------------------------------------------------------
+WEEK_FILE = os.path.join(HERE, "hafta.json")
+WEEKLY_ITEMS = int(os.getenv("WEEKLY_ITEMS", "10"))
+
+
+def load_week():
+    try:
+        with open(WEEK_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        cut = (NOW - timedelta(days=7)).date().isoformat()
+        return [d for d in data if d.get("tarih", "") > cut]
+    except Exception:
+        return []
+
+
+def save_day(res):
+    days = [d for d in load_week() if d.get("tarih") != NOW.date().isoformat()]
+    days.append({"tarih": NOW.date().isoformat(), "ozet": res.get("ozet", {}),
+                 "mansetler": [m.get("baslik", "") for m in res.get("mansetler", [])]})
+    try:
+        with open(WEEK_FILE, "w", encoding="utf-8") as f:
+            json.dump(days[-8:], f, ensure_ascii=False)
+        print(f"[hafta] bugünün özeti haftalık arşive eklendi ({len(days[-8:])} gün)")
+    except Exception as e:
+        print(f"[hafta] kaydedilemedi: {e}")
+
+
+def weekly_due():
+    """Pazar öğleden sonraki flaş (13:00-16:59) haftalık gönderiye dönüşür; en az 3 günlük arşiv gerekir."""
+    return (MODE == "flash" and NOW.weekday() == 6 and 13 <= NOW.hour < 17
+            and os.getenv("HAFTALIK", "1") == "1" and len(load_week()) >= 3)
+
+
+def week_range(days):
+    d0 = datetime.fromisoformat(days[0]["tarih"])
+    d1 = datetime.fromisoformat(days[-1]["tarih"])
+    a1 = brand.AYLAR[d1.month - 1]
+    return (f"{d0.day}-{d1.day} {a1}" if d0.month == d1.month
+            else f"{d0.day} {brand.AYLAR[d0.month - 1]} - {d1.day} {a1}")
+
+
+def summarize_weekly(days):
+    arsiv = [{"gun": d["tarih"], "mansetler": d.get("mansetler", []), "ozet": d.get("ozet", {})} for d in days]
+    prompt = f"""Aşağıda bu haftanın her gününün haber özeti var. Haftanın EN ÖNEMLİ {WEEKLY_ITEMS} haberini seç:
+Türkiye'deki okurun hayatını en çok etkileyen, en çok konuşulan, haftaya damga vuran gelişmeler.
+Aynı olayın günler içindeki gelişmelerini TEK maddede birleştir (son durumu yaz). Önce Türkiye haberleri.
+Her madde en fazla 120 karakter, tek kısa cümle, manşet dili, rakam varsa yaz. Sadece verilen bilgiyi kullan.
+{ONEM_OLCUTU}
+İlk 5 haber için görsel kart bilgisi ver: en fazla 70 karakterlik manşet, kategori
+(Gündem/Siyaset/Ekonomi/Dünya/Teknoloji/Spor) ve görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
+Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
+{GÖRSEL_KURALLARI}
+Ayrıca: "etiketler" (en fazla 2 Türkçe hashtag), "soru" (haftanın haberleriyle ilgili kısa, tarafsız bir
+yorum sorusu; ölüm/afet/suç konusunda soru sorma) ve "arama" (3-5 Türkçe arama ifadesi, # yok).
+SADECE JSON döndür:
+{{"maddeler": ["...", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#..."], "soru": "...", "arama": ["..."]}}
+
+Haftanın arşivi:
+{json.dumps(arsiv, ensure_ascii=False)}"""
+    return ask_claude(prompt)
+
+
+def build_weekly(lines, rng, tags=()):
+    intro = (f"📅 #HaftanınÖzeti | {rng}\n\nHaftaya damga vuran {len(lines)} önemli haber 👇\n\n"
+             f"📌 Kaçırdıysan tek gönderide yakala.")
+    intro = add_tags(intro, list(tags))
+    outro = "Her Pazar haftanın özeti, her gece günün özeti.\nÖzet Haberler için Takip Et & 🔔 Aç"
+    if LONG_POST:
+        return ["\n\n".join([intro] + [f"{i}. {l}" for i, l in enumerate(lines, 1)] + [outro])]
+    tweets, cur = [intro], ""
+    for i, l in enumerate(lines, 1):
+        cand = f"{cur}\n\n{i}. {l}" if cur else f"{i}. {l}"
+        if x_len(cand) > TWEET_LIMIT and cur:
+            tweets.append(cur)
+            cur = f"{i}. {l}"
+        else:
+            cur = cand
+    if cur:
+        tweets.append(cur)
+    tweets.append(outro)
+    return tweets
+
+
+def instagram_weekly(res, tags, rng):
+    """5 fotoğraflı manşet + numaralı 10 haber listesi + takip slaytı; ayrıca manşet Reels'i."""
+    cards = res.get("kartlar", [])[:5]
+    slides = [headline_card(m, 70 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards)]
+    REEL_CARDS[:] = slides[:]
+    REEL_TEXTS[:] = [m.get("baslik", "") for m in cards]
+    lines = res.get("maddeler", [])
+    for j in range(0, len(lines), 5):
+        p = os.path.join(HERE, f"_ig_hafta{j}.jpg")
+        brand.make_ig_sections_slide(p, [("Haftanın Önemlileri", [f"{j + k + 1}. {x}" for k, x in enumerate(lines[j:j + 5])])])
+        slides.append(p)
+    follow = os.path.join(HERE, "_ig_takip.jpg")
+    brand.make_ig_follow(follow)
+    slides.append(follow)
+    head = f"📅 Haftanın Özeti | {rng}\nHaftaya damga vuran {len(lines)} haber 👉 kaydır"
+    cap = insta.make_caption(head, [f"{i}. {x}" for i, x in enumerate(lines, 1)], ["#haftanınözeti"] + list(tags),
+                             credits=list(dict.fromkeys(CREDITS)), bullet=False,
+                             question=res.get("soru", ""), search=_search_terms(res))
+    return slides[:10], cap
+
+
 def main():
+    global MODE
     if MODE == "kaynak":
         test_sources()
         return
+    if weekly_due():
+        print("[hafta] Pazar: bu flaş yerine Haftanın Özeti paylaşılıyor")
+        MODE = "haftalik"
     global HISTORY
     HISTORY = load_history()
     print(f"[geçmiş] son {HISTORY_HOURS} saatte paylaşılan {len(HISTORY)} haber yüklendi")
     images = []
-    if MODE == "flash":
+    if MODE == "haftalik":
+        days = load_week()
+        if not days:
+            sys.exit("Haftalık arşiv boş (gün özetleri birikince çalışır).")
+        rng = week_range(days)
+        res = turkey_first(summarize_weekly(days), "maddeler", "kartlar")
+        tweets = build_weekly(res.get("maddeler", [])[:WEEKLY_ITEMS], rng, clean_tags(res.get("etiketler")))
+        if res.get("kartlar"):
+            images.append(headline_card(res["kartlar"][0], 0, (1200, 675)))
+    elif MODE == "flash":
         news = collect(FLASH_WINDOW_HOURS)
         flat = [dict(x, _kat=c) for c, items in _compact(news, per_cat=15).items() for x in items][:90]
         flat = rank_news(flat, FLASH_ITEMS * 2)       # önce ele, sonra en önemlilerden seçip özetle
@@ -1270,7 +1391,8 @@ def main():
     if "instagram" in PLATFORMS and insta.enabled():
         try:
             tags = clean_tags(res.get("etiketler"))
-            ig = instagram_flash(res, tags) if MODE == "flash" else instagram_daily(res, tags)
+            ig = (instagram_flash(res, tags) if MODE == "flash" else
+                  instagram_weekly(res, tags, rng) if MODE == "haftalik" else instagram_daily(res, tags))
             print(f"\n--- Instagram: {len(ig[0])} slayt ---\n{ig[1]}")
         except Exception as e:
             print(f"[insta] slaytlar hazırlanamadı: {e}")
@@ -1300,6 +1422,8 @@ def main():
         save_history(HISTORY, res.get("maddeler", []))      # en az bir platformda paylaşıldıysa
     elif MODE == "daily":
         save_history(HISTORY, [])                          # sadece eski kayıtları temizle
+        if len(failed) < len([p for p in ("x", "instagram") if p in PLATFORMS]):
+            save_day(res)                                  # Pazar'daki haftalık özet için arşiv
     if failed:
         sys.exit(f"Başarısız: {', '.join(failed)}")
 

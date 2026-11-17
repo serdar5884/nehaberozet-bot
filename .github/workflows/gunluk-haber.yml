@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "flash | daily | kaynak (RSS adreslerini test eder)"
+        description: "flash | daily | haftalik | kaynak (RSS adreslerini test eder)"
         default: "flash"
       dry_run:
         description: "1 = sadece test (paylasma), 0 = paylas"
@@ -32,6 +32,12 @@ jobs:
           path: gecmis.json
           key: gecmis-${{ github.run_id }}
           restore-keys: gecmis-
+      - name: Haftalık arşivi yükle
+        uses: actions/cache/restore@v4
+        with:
+          path: hafta.json
+          key: hafta-${{ github.run_id }}
+          restore-keys: hafta-
       - name: Botu calistir
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -57,3 +63,10 @@ jobs:
         with:
           path: gecmis.json
           key: gecmis-${{ github.run_id }}
+      - name: Haftalık arşivi kaydet
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: hafta.json
+          key: hafta-${{ github.run_id }}
