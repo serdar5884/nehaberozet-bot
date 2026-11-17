@@ -237,6 +237,10 @@ GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
 - "ciddi": haber ölüm, yaralanma, afet, kaza, saldırı, savaş, suç, insani kriz içeriyorsa true.
   Ciddi haberlerde "gorsel_ana" olayın acı yönünü anlatan nesne olsun (ör. "rubble", "flood",
   "refugee", "ambulance"); çadır, kamp, manzara gibi tatil çağrıştıran nesneler seçme.
+- Türkiye haberlerinde bina, saray, adliye binası, mimari, heykel, şehir/sokak manzarası ARAMA (yabancı
+  ülkede çekildiği belli oluyor). Bunun yerine olayı anlatan NESNE yakın çekimi seç: "judge gavel",
+  "handcuffs", "court documents", "money banknotes", "ambulance lights", "road accident car".
+- İnsan (özellikle kadın) içeren görsel arama; fotoğraf nesne ya da olay odaklı olsun.
 - Türkiye haberlerinde "gorsel" aramasına mümkünse Türkiye'ye özgü bir öğe ekle
   ("Istanbul", "Turkish", "Turkey") ve yabancı ülkeyi ele veren konulardan kaçın
   (yabancı polis/asker üniforması, yabancı plaka/bayrak/tabela).
@@ -654,6 +658,18 @@ BANNED_WORDS = (
     "bikini", "swimsuit", "swimwear", "bathing suit", "lingerie", "underwear", "bra", "panties",
     "topless", "nude", "naked", "nudity", "sexy", "erotic", "sensual", "seductive", "cleavage",
     "miniskirt", "bodysuit", "stripper", "striptease", "pin up", "pinup", "boudoir", "glamour")
+# Kadın / heykel / moda içeren stok fotoğraf hiç kullanılmaz (açık giyim, çıplak heykel riski)
+WOMAN_WORDS = ("woman", "women", "girl", "girls", "lady", "ladies", "female", "model", "models", "bride",
+               "actress", "fashion", "beauty", "fitness", "yoga", "dance", "dancer", "dancing", "legs",
+               "body", "skin", "glamour", "makeup", "dress", "skirt", "heels", "pose", "posing",
+               "statue", "statues", "sculpture", "sculptures", "greek", "roman", "mythology", "goddess",
+               "venus", "aphrodite", "marble statue", "naked statue")
+# Türkiye haberinde yabancı ülkede çekildiği belli olan mimari/manzara fotoğrafları
+FOREIGN_LOOK_WORDS = ("architecture", "palace", "cathedral", "church", "basilica", "chapel", "castle",
+                      "monument", "landmark", "facade", "column", "columns", "colonnade", "staircase",
+                      "skyline", "cityscape", "old town", "town", "village", "street", "houses", "capitol",
+                      "parliament", "city hall", "justice palace", "courthouse", "building", "buildings",
+                      "european", "gothic", "baroque", "neoclassical", "tower", "bridge")
 PEOPLE_WORDS = ("woman", "women", "girl", "girls", "lady", "female", "model", "people", "person")
 BEACH_WORDS = ("beach", "pool", "swimming", "sunbathing", "summer")
 
@@ -669,7 +685,7 @@ def _tokens(text):
 def banned(text):
     """Etiket/açıklamada yasak içerik var mı? (plaj/havuz + kadın/insan da elenir: açık giyim riski)"""
     toks = _tokens(text)
-    if any(w in toks for w in BANNED_WORDS):
+    if any(w in toks for w in BANNED_WORDS) or any(w in toks for w in WOMAN_WORDS):
         return True
     return any(w in toks for w in BEACH_WORDS) and any(w in toks for w in PEOPLE_WORDS)
 
@@ -763,13 +779,14 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
             if not choice:                                                  # 2) ülkesiz, üniformasız
                 q2 = _without_tr(query)
                 hits2 = [h for h in _pixabay(q2) if rel(h, q2)
-                         and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS)]
+                         and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS + FOREIGN_LOOK_WORDS)]
+                hits = [h for h in hits if not _has(h, FOREIGN_LOOK_WORDS)]   # ülkesiz mimari de olmasın
                 choice = _pick(hits + hits2 if not hits else [h for h in hits
                                                                if not _has(h, UNIFORM_WORDS)] + hits2)
             if not choice and fallback:                                     # 3) nötr yedek
                 print(f"[foto] uygun fotoğraf yok -> yedek arama: '{fallback}'")
                 choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback, strict=True)
-                                and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS + bad)])
+                                and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS + FOREIGN_LOOK_WORDS + bad)])
         else:
             choice = _pick([h for h in _pixabay(query) if rel(h, query)])
             if not choice and fallback:
@@ -901,6 +918,18 @@ def place_photo(place, topic, idx, place_only=False):
     return None, None
 
 
+# Kadın şarkıcı, oyuncu, manken, dansçı vb. fotoğrafları kullanılmaz (sahne/podyum kıyafeti riski).
+# Siyasetçi, sporcu, bilim insanı gibi kadınların resmi portreleri kullanılmaya devam eder.
+RISKY_JOBS = {"Q177220", "Q33999", "Q10800557", "Q10798782", "Q4610556", "Q3357567", "Q5716684",
+              "Q639669", "Q2906862", "Q18581305", "Q488205", "Q2405480", "Q13235160", "Q753110"}
+
+
+def _risky_woman(claims):
+    def ids(prop):
+        return {c["mainsnak"].get("datavalue", {}).get("value", {}).get("id") for c in claims.get(prop, [])}
+    return "Q6581072" in ids("P21") and bool(ids("P106") & RISKY_JOBS)
+
+
 def person_photo(name, idx):
     """Tanınmış kişinin Wikimedia Commons'taki serbest lisanslı fotoğrafı.
     Wikidata'da insan (Q5) olan ve fotoğrafı (P18) bulunan kayıt aranır.
@@ -926,6 +955,9 @@ def person_photo(name, idx):
             is_human = any(c["mainsnak"].get("datavalue", {}).get("value", {}).get("id") == "Q5"
                            for c in claims.get("P31", []))
             if is_human and claims.get("P18"):
+                if _risky_woman(claims):
+                    print("[foto] kadın sanatçı/manken fotoğrafı kullanılmıyor (açık giyim riski)")
+                    return None, None
                 filename = claims["P18"][0]["mainsnak"]["datavalue"]["value"]
                 break
         if not filename:
