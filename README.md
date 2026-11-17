@@ -81,3 +81,9 @@ Her gece gün özeti `hafta.json` arşivine eklenir (GitHub Actions önbelleği)
 haftanın en önemli 10 haberi paylaşılır: X'te numaralı flood, Instagram'da 5 fotoğraflı manşet + liste
 slaytları + Reels. En az 3 günlük arşiv birikmeden normal flaş gider. Kapatmak için Variables: `HAFTALIK` = `0`.
 Elle denemek: Run workflow → `mode = haftalik`, `dry_run = 1`.
+
+## Kendi fotoğraf arşivimiz (`gorseller/konu/`)
+Bir konunun haberinde stok fotoğraftan önce bu klasördeki fotoğraflar kullanılır (kartta "Temsili" yazar).
+- `gorseller/konu/kar/` → kar, tipi, buzlanma, kar tatili haberleri
+- Bir konuya fotoğraf eklemek için ilgili klasöre JPG at. Yeni konu için klasör aç ve `bot.py` içindeki
+  `KONULAR` listesine anahtar kelimelerini ekle (ya da Claude'a "şu konu için de kullan" de).

@@ -985,6 +985,46 @@ def person_photo(name, idx):
         return None, None
 
 
+# ---------------------------------------------------------------------------
+# KENDİ FOTOĞRAF ARŞİVİMİZ: gorseller/konu/<konu>/ klasöründeki fotoğraflar, o konudaki haberlerde
+# stok fotoğraftan ÖNCE kullanılır. Yeni konu: klasör aç + aşağıya anahtar kelimelerini ekle.
+# ---------------------------------------------------------------------------
+KONU_DIR = os.path.join(HERE, "gorseller", "konu")
+KONULAR = {
+    # konu: (Türkçe başlık kelimeleri, Claude'un İngilizce görsel kelimeleri)
+    "kar": (("kar", "kar yagisi", "kar yagisinin", "karla", "kardan", "kar nedeniyle", "tipi", "cig", "buzlanma",
+             "kar tatili", "kar kalinligi", "kara kis", "kar yagdi", "kar etkili"),
+            ("snow", "snowfall", "snowstorm", "blizzard", "snowy", "snowplow", "winter storm", "icy road")),
+}
+_USED_LOCAL = set()
+
+
+def _konu_bul(m):
+    baslik = " " + _fold(m.get("baslik", "")) + " "
+    gorsel = _fold(" ".join([m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("gorsel_yedek", "")]))
+    for konu, (tr, en) in KONULAR.items():
+        if any(f" {w} " in baslik for w in tr) or any(re.search(rf"\b{w}\b", gorsel) for w in en):
+            return konu
+    return None
+
+
+def local_photo(m, idx):
+    """Konu arşivinden fotoğraf (aynı gönderide aynı fotoğraf tekrar etmez, günden güne sıra değişir)."""
+    konu = _konu_bul(m)
+    if not konu:
+        return None
+    d = os.path.join(KONU_DIR, konu)
+    files = sorted(f for f in os.listdir(d) if f.lower().endswith((".jpg", ".jpeg", ".png"))) if os.path.isdir(d) else []
+    if not files:
+        return None
+    start = (NOW.timetuple().tm_yday + idx) % len(files)
+    order = files[start:] + files[:start]
+    pick = next((f for f in order if f not in _USED_LOCAL), order[0])
+    _USED_LOCAL.add(pick)
+    print(f"[foto] '{konu}' arşivinden: {pick}")
+    return os.path.join(d, pick)
+
+
 _PHOTO_CACHE = {}
 
 
@@ -992,6 +1032,10 @@ def _photo_for(m, idx):
     """(dosya, kaynak notu, temsili_mi). Aynı haber için X ve Instagram aynı fotoğrafı kullanır."""
     key = (m.get("kisi", ""), m.get("takim", ""), m.get("yer", ""), m.get("gorsel", ""), m.get("gorsel_ana", ""), m.get("ciddi"))
     if key not in _PHOTO_CACHE:
+        local = local_photo(m, idx)
+        if local:                      # kendi arşivimiz: stoktan önce (temsili etiketiyle)
+            _PHOTO_CACHE[key] = (local, None, True)
+            return _PHOTO_CACHE[key]
         photo, credit = person_photo(m.get("kisi", ""), idx)
         if not photo and m.get("takim"):
             # takım haberi: o takımın Wikimedia'daki gerçek fotoğrafı (ör. Türkiye milli takımı)
