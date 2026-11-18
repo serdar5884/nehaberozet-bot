@@ -319,6 +319,7 @@ def save_history(history, new_items):
 
 
 ONEM_OLCUTU = """ÖNEM PUANI (1-10):
+10:   Benzin, motorin, LPG (akaryakıt/otogaz) ZAM ya da İNDİRİM haberi — her zaman en üstte.
 9-10: Çok sayıda insanı doğrudan etkileyen ya da tarihî gelişme: büyük deprem/afet, can kaybı çok olan
       olay, asgari ücret/emekli maaşı/zam/vergi/faiz kararı, seçim sonucu, savaş/saldırı, kabine değişikliği.
 7-8:  Geniş kitleyi ilgilendiren önemli gelişme: büyük kaza, önemli mahkeme kararı, akaryakıt/döviz/altında
@@ -328,6 +329,16 @@ ONEM_OLCUTU = """ÖNEM PUANI (1-10):
       reklam kokan haber, bir kişinin sadece görüş bildirdiği haber.
 Aynı olay birden fazla ajansta geçiyorsa daha önemlidir (+1). Türkiye'deki okuru ilgilendirmeyen dünya
 haberine en fazla 6 ver (çok büyük gelişme değilse)."""
+
+
+AKARYAKIT = ("benzin", "motorin", "lpg", "otogaz", "akaryakit", "mazot", "pompa fiyat")
+FIYAT_DEGISIM = ("zam", "indirim", "ucuzla", "pahalan", "artis", "dustu", "yukseldi", "fiyat")
+
+
+def _akaryakit(text):
+    t = " " + _fold(text) + " "
+    return (any(re.search(rf"\b{w}", t) for w in AKARYAKIT)
+            and any(re.search(rf"\b{w}", t) for w in FIYAT_DEGISIM))
 
 
 def rank_news(items, keep):
@@ -354,6 +365,9 @@ Adaylar:
     except Exception as e:
         print(f"[eleme] puanlama yapılamadı, eleme atlandı: {e}")
         return items[:keep]
+    for i in range(len(items)):          # akaryakıt zam/indirim haberi her zaman seçilsin
+        if _akaryakit(items[i].get("baslik", "") + " " + items[i].get("ozet", "")[:200]) and scores.get(i, 0) > 0:
+            scores[i] = 10.5
     order = sorted(scores, key=lambda i: scores[i], reverse=True)
     picked = [i for i in order if scores[i] >= MIN_SCORE and 0 <= i < len(items)]
     if len(picked) < min(keep, 6):          # yeterli önemli haber yoksa en yüksek puanlılarla tamamla
@@ -372,6 +386,8 @@ SEÇİM KURALLARI:
 - En DİKKAT ÇEKİCİ haberleri seç: insanların hayatını doğrudan etkileyenler (zam, faiz, maaş, vergi,
   okul tatili, trafik, hava, deprem), büyük olaylar, son dakika gelişmeler, büyük maç sonuçları,
   merak uyandıran ilginç haberler. Rutin tören, ziyaret, kutlama ve protokol haberlerini seçme.
+- Benzin, motorin ya da LPG'ye ZAM veya İNDİRİM haberi varsa MUTLAKA seç ve EN ÜSTE koy
+  (litre fiyatını ve ne kadar değiştiğini yaz; ör. "Benzine 1,25 lira zam geldi, İstanbul'da litresi 47,10 lira oldu.").
 - Sıralama: önce Türkiye haberleri (en çarpıcı Türkiye haberi EN ÜSTTE, ilk tweet ve ilk kart o olur),
   dünya haberi varsa EN SONDA.
 - Dikkat çekici olsun ama abartma, tık tuzağı yapma, haberde olmayan bilgi ekleme.
@@ -438,6 +454,7 @@ yaz (en önemli en üstte). Kategori başına madde sayısı: {json.dumps(counts
 Her madde en fazla {DAILY_CHARS} karakter, TEK KISA CÜMLE olsun: manşet gibi net ve vurucu, rakam
 varsa mutlaka yaz (ör. "Zorunlu kış lastiği uygulaması yarın başlıyor.", "Real Madrid, Arda Güler'e
 yıllık 8 milyon euroluk 5 yıllık sözleşme teklif etti."). Gereksiz unvan, tarih ve ayrıntı yazma.
+Benzin, motorin, LPG zam/indirim haberi varsa Ekonomi'nin EN ÜSTÜNE yaz ve günün 5 manşetine de al.
 Rutin tören/ziyaret/temenni haberleri yerine insanların konuşacağı, merak edeceği, hayatını etkileyen
 haberleri seç; kapsamlı ol, her kategoride farklı konulardan haber olsun.
 Türkçe, tarafsız, haber ajansı dili. Sadece verilen bilgiyi kullan; yorum, tahmin, abartı ekleme.
@@ -1061,6 +1078,8 @@ _PHOTO_CACHE = {}
 # Bu kelimeler başlıkta geçerse görsel aramasını Claude'a bırakmadan sabitle (yanlış belge/sertifika
 # fotoğrafı gibi alakasız seçimler olmasın)
 SABIT_GORSEL = [
+    (("benzin", "motorin", "lpg", "otogaz", "akaryakit", "mazot"),
+     {"gorsel": "fuel pump nozzle gas station", "gorsel_ana": "fuel", "gorsel_yedek": "gas station pump night"}),
     (("sorusturma", "gozalti", "tutuklandi", "tutuklu", "tutuklama", "operasyon", "supheli", "iddianame",
       "yakalandi", "dolandiricilik", "rusvet", "kacakcilik", "para aklama"),
      {"gorsel": "handcuffs close up", "gorsel_ana": "handcuffs", "gorsel_yedek": "police car lights night"}),
