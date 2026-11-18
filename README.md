@@ -87,3 +87,11 @@ Bir konunun haberinde stok fotoğraftan önce bu klasördeki fotoğraflar kullan
 - `gorseller/konu/kar/` → kar, tipi, buzlanma, kar tatili haberleri
 - Bir konuya fotoğraf eklemek için ilgili klasöre JPG at. Yeni konu için klasör aç ve `bot.py` içindeki
   `KONULAR` listesine anahtar kelimelerini ekle (ya da Claude'a "şu konu için de kullan" de).
+
+## Etkileşim artırıcılar
+- **Cebinize etkisi:** Kartlarda manşetin altında, haberdeki rakamlarla hesaplanan kısa satır
+  (ör. "50 litrelik depo 105 TL ucuz"). Rakam yoksa yazılmaz.
+- **Reels kancası:** Reels'in ilk karesinde dev harflerle en çarpıcı haber (ör. "MOTORİNE İNDİRİM GELDİ").
+- **Haftalık rapor:** Her Pazar 22:00 özetinden sonra son 7 günün Instagram istatistikleri (tür/saat/en iyi
+  gönderiler + öneriler) GitHub'da **Issues** sekmesinde rapor olarak açılır. Elle: `mode = rapor`.
+  Kapatmak: Variables `RAPOR` = `0`.

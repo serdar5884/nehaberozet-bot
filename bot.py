@@ -230,6 +230,10 @@ GÖRSEL_KURALLARI = """GÖRSEL KURALLARI (her kart için):
   "Galatasaray S.K. (football)", "Fenerbahçe S.K. (football)", "Beşiktaş J.K.". Takım yoksa "".
   Spor haberinde "gorsel" ve "gorsel_yedek" aramasına ASLA kulüp/ülke adı yazma; nötr olsun
   ("football ball stadium grass", "volleyball net match") — yoksa başka takımın fotoğrafı çıkıyor.
+- "etki": habere göre okurun CEBİNE ya da GÜNLÜK HAYATINA etkisini anlatan çok kısa satır (en fazla 45 karakter),
+  SADECE haberde geçen rakamlarla yapılan basit ve KESİN bir hesapla (ör. "50 litrelik depo 105 TL ucuz",
+  "Net maaş 22.104 TL'ye çıktı", "Okullar 2 gün tatil"). Rakam yoksa, hesap emin değilse ya da haber
+  günlük hayatı etkilemiyorsa "" bırak. Asla tahmin ya da uydurma rakam yazma.
 - "turkiye": haber Türkiye'de geçiyorsa true, yurt dışındaysa false.
 - Görsel aramalarında ASLA domuz, alkol/içki, bar, plaj/havuz ya da açık giyimli kişi çağrıştıran
   kelime kullanma (haber bunlarla ilgili olsa bile nötr bir görsel seç: ör. "supermarket shelf",
@@ -416,10 +420,13 @@ Ayrıca Instagram için:
   (ör. "Sizce yeni asgari ücret yeterli mi?", "Milli maçı izlediniz mi, skoru nasıl buldunuz?").
   Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
   SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
+- "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
+  (ilk/en çarpıcı haberden; ör. "Benzine zam geldi", "Asgari ücret belli oldu", "Okullar tatil").
+  Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
 - "arama": insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
-{{"soru": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"soru": "...", "kanca": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -470,12 +477,15 @@ Ayrıca Instagram için:
   (ör. "Sizce yeni asgari ücret yeterli mi?", "Milli maçı izlediniz mi, skoru nasıl buldunuz?").
   Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
   SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
+- "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
+  (ilk/en çarpıcı haberden; ör. "Benzine zam geldi", "Asgari ücret belli oldu", "Okullar tatil").
+  Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
 - "arama": insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
-{{"soru": "...", "arama": ["...", "..."], "etiketler": ["#...", "#..."],
+{{"soru": "...", "kanca": "...", "arama": ["...", "..."], "etiketler": ["#...", "#..."],
   "ozet": {{"Gündem": ["...", "..."], "Ekonomi": [...], ...}},
-  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
+  "mansetler": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -1138,12 +1148,17 @@ def _photo_for(m, idx):
     return _PHOTO_CACHE[key]
 
 
+def _etki(m):
+    e = re.sub(r"\s+", " ", str(m.get("etki", "") or "")).strip().strip(".")
+    return e if 4 <= len(e) <= 60 and re.search(r"\d|tatil|kapal|ücretsiz|iptal", e, re.I) else ""
+
+
 def headline_card(m, idx, size, ext="png"):
     """Önce kişinin gerçek fotoğrafı (Wikimedia), yoksa Pixabay (temsili), o da yoksa sarı desen."""
     path = os.path.join(HERE, f"_manset{idx}.{ext}")
     photo, credit, stock = _photo_for(m, idx)
     brand.make_headline_card(path, m.get("kategori", "Gündem"), m.get("baslik", ""),
-                             photo, size=size, credit=credit, stock=stock)
+                             photo, size=size, credit=credit, stock=stock, etki=_etki(m))
     if credit:
         CREDITS.append(credit)
     return path
@@ -1213,7 +1228,8 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
     for i, c in enumerate(cards + [follow]):
         fp = os.path.join(HERE, f"_reel{i}.jpg")
         brand.make_story_frame(c, fp, top_text if c != follow else "",
-                               f"{i + 1}/{len(cards)}" if c != follow else "")
+                               f"{i + 1}/{len(cards)}" if c != follow else "",
+                               hook=REEL_HOOK[0] if (i == 0 and REEL_HOOK) else "")
         frames.append(fp)
     texts = list(texts or [])
     durs = [okuma_suresi(texts[i]) if i < len(texts) else 4.0 for i in range(len(cards))] + [2.5]
@@ -1243,6 +1259,7 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
 
 
 REEL_TEXTS = []    # Reels'te her kartın okuma süresi için manşetler
+REEL_HOOK = []     # Reels'in ilk karesindeki büyük kanca metni
 REELS_MAIN = os.getenv("REELS_MAIN", "flash").split(",")   # bu modlarda ana gönderi Reels olur
 
 
@@ -1294,6 +1311,8 @@ def instagram_post(ig):
 
 def instagram_flash(res, tags):
     """Her haber kendi fotoğraflı kartında + son slayt takip çağrısı."""
+    k = re.sub(r"\s+", " ", str(res.get("kanca", "") or "")).strip(" .!")
+    REEL_HOOK[:] = [k] if 2 <= len(k) <= 40 else []
     cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
     slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
     REEL_CARDS[:] = slides[:]
@@ -1317,6 +1336,8 @@ IG_DAILY_CARDS = 3   # Günün Özeti karuselinde fotoğraflı manşet sayısı 
 
 def instagram_daily(res, tags):
     """Kapak + 5 fotoğraflı manşet + kategori özet slaytları + takip çağrısı (en fazla 10)."""
+    k = re.sub(r"\s+", " ", str(res.get("kanca", "") or "")).strip(" .!")
+    REEL_HOOK[:] = [k] if 2 <= len(k) <= 40 else []
     tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
     # İLK SLAYT günün en çarpıcı manşeti (sabit kapak akışta durdurmuyor); tarih açıklamada yazıyor
     slides = []
@@ -1411,7 +1432,7 @@ Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'de
 Ayrıca: "etiketler" (en fazla 2 Türkçe hashtag), "soru" (haftanın haberleriyle ilgili kısa, tarafsız bir
 yorum sorusu; ölüm/afet/suç konusunda soru sorma) ve "arama" (3-5 Türkçe arama ifadesi, # yok).
 SADECE JSON döndür:
-{{"maddeler": ["...", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#..."], "soru": "...", "arama": ["..."]}}
+{{"maddeler": ["...", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#..."], "soru": "...", "arama": ["..."]}}
 
 Haftanın arşivi:
 {json.dumps(arsiv, ensure_ascii=False)}"""
@@ -1441,6 +1462,8 @@ def build_weekly(lines, rng, tags=()):
 
 def instagram_weekly(res, tags, rng):
     """5 fotoğraflı manşet + numaralı 10 haber listesi + takip slaytı; ayrıca manşet Reels'i."""
+    k = re.sub(r"\s+", " ", str(res.get("kanca", "") or "")).strip(" .!")
+    REEL_HOOK[:] = [k] if 2 <= len(k) <= 40 else []
     cards = res.get("kartlar", [])[:5]
     slides = [headline_card(m, 70 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards)]
     REEL_CARDS[:] = slides[:]
@@ -1464,6 +1487,10 @@ def main():
     global MODE
     if MODE == "kaynak":
         test_sources()
+        return
+    if MODE == "rapor":
+        import rapor
+        rapor.run()
         return
     if weekly_due():
         print("[hafta] Pazar: bu flaş yerine Haftanın Özeti paylaşılıyor")
@@ -1556,6 +1583,12 @@ def main():
         save_history(HISTORY, [])                          # sadece eski kayıtları temizle
         if len(failed) < len([p for p in ("x", "instagram") if p in PLATFORMS]):
             save_day(res)                                  # Pazar'daki haftalık özet için arşiv
+    if MODE == "daily" and NOW.weekday() == 6 and os.getenv("RAPOR", "1") == "1":   # Pazar gecesi haftalık rapor
+        try:
+            import rapor
+            rapor.run()
+        except Exception as e:
+            print(f"[rapor] hazırlanamadı: {e}")
     if failed:
         sys.exit(f"Başarısız: {', '.join(failed)}")
 

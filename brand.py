@@ -176,7 +176,7 @@ def _cover(photo, W, H, top_bias=False):
 
 
 def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675), credit=None,
-                       stock=False):
+                       stock=False, etki=""):
     """Üstte haber fotoğrafı (yoksa sarı desen), altta sarı bant üzerinde manşet."""
     W, H = size
     img = Image.new("RGB", (W, H), BG)
@@ -222,6 +222,9 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
     # manşet: sığana kadar küçült (en fazla 3 satır)
     footer_h = int(H * .09)
     area_top, area_bot = band_y + ph_ // 2 + int(H * .03), H - footer_h - int(H * .02)
+    fe = font("ExtraBold", int(H * .036))
+    if etki:   # "Cebinize etkisi" satırı manşetin altında, alt bilgi şeridinin hemen üstünde
+        area_bot -= int(fe.size * 1.9)
     s = int(H * .085)
     while s > 18:
         f = font("Black", s)
@@ -233,6 +236,13 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
     for ln in lines:
         d.text((pad, y), ln, font=f, fill=INK)
         y += int(s * 1.18)
+
+    if etki:
+        et = etki if d.textlength(etki, font=fe) <= W - 2 * pad - 40 else etki[:60].rsplit(" ", 1)[0] + "…"
+        ey = H - footer_h - int(fe.size * 1.75)
+        tw = d.textlength(et, font=fe)
+        d.rounded_rectangle([pad - 4, ey - 6, pad + tw + 28, ey + fe.size + 14], 12, fill=INK)
+        d.text((pad + 12, ey), et, font=fe, fill=BG)
 
     # alt bilgi: logo + hesap
     fy = H - footer_h
@@ -438,7 +448,7 @@ def make_ig_sections_slide(path, sections, page=None):
 STORY_SIZE = (1080, 1920)
 
 
-def make_story_frame(card_path, path, top_text="", bottom_text=""):
+def make_story_frame(card_path, path, top_text="", bottom_text="", hook=""):
     W, H = STORY_SIZE
     img = Image.new("RGB", (W, H), INK)
     d = ImageDraw.Draw(img)
@@ -447,7 +457,23 @@ def make_story_frame(card_path, path, top_text="", bottom_text=""):
         card = _cover(card, *IG_SIZE)
     y = (H - IG_SIZE[1]) // 2
     img.paste(card, (0, y))
-    if top_text:
+    if hook:   # Reels'in ilk saniyesi: kaydırmayı durduran büyük manşet
+        hk = hook.replace("i", "İ").replace("ı", "I").upper()
+        s = 92
+        while s > 44:
+            f = font("Black", s)
+            lines = _wrap(d, hk, f, W - 120)
+            if len(lines) <= 2:
+                break
+            s -= 4
+        lh = int(s * 1.12)
+        box_h = lh * len(lines) + 40
+        y0 = max(20, y - box_h - 24)
+        d.rounded_rectangle([40, y0, W - 40, y0 + box_h], 28, fill=ACCENT)
+        for k, ln in enumerate(lines):
+            tw = d.textlength(ln, font=f)
+            d.text(((W - tw) / 2, y0 + 16 + k * lh), ln, font=f, fill=WHITE)
+    elif top_text:
         f = font("Black", 52)
         t = top_text.replace("i", "İ").replace("ı", "I").upper() if top_text.isupper() else top_text
         tw = d.textlength(t, font=f)
