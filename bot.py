@@ -262,14 +262,27 @@ Sadece verilen bilgiyi kullan; yorum, tahmin, abartı ekleme. Aynı olayı tekra
 Link, hashtag, emoji kullanma. Cümleler "-dı/-di, -acak" gibi haber kipiyle bitsin."""
 
 
+def _claude_call(client, prompt, max_tokens):
+    """Düşünme (thinking) kapalı: yoksa model token'ların çoğunu düşünmeye harcayıp JSON'u yarım bırakıyor
+    (gün özeti 'max_tokens' hatası). Uzun cevap için akış (stream) kullanılır."""
+    kw = dict(model=MODEL, max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}])
+    try:
+        with client.messages.stream(thinking={"type": "disabled"}, **kw) as st:
+            return st.get_final_message()
+    except Exception as e:
+        if "thinking" not in str(e).lower():
+            raise
+        with client.messages.stream(**kw) as st:      # model bu ayarı tanımıyorsa ayarsız
+            return st.get_final_message()
+
+
 def ask_claude(prompt, tries=3):
     """Claude'dan JSON cevap alır. Cevap boş/yarım gelirse (ör. uzunluk sınırı) tekrar dener."""
     client = Anthropic()
     last = ""
     for attempt in range(1, tries + 1):
         try:
-            msg = client.messages.create(model=MODEL, max_tokens=16000,
-                                         messages=[{"role": "user", "content": prompt}])
+            msg = _claude_call(client, prompt, 16000 if attempt == 1 else 32000)
         except Exception as e:
             print(f"[claude] istek hatası (deneme {attempt}): {e}")
             time.sleep(5 * attempt)
