@@ -387,7 +387,9 @@ Adaylar:
             scores[i] = 10.5
     order = sorted(scores, key=lambda i: scores[i], reverse=True)
     picked = [i for i in order if scores[i] >= MIN_SCORE and 0 <= i < len(items)]
-    if len(picked) < min(keep, 6):          # yeterli önemli haber yoksa en yüksek puanlılarla tamamla
+    if len(picked) < keep:   # önemliler yetmezse sıradaki en yüksek puanlılarla tamamla (rutin 1-2 puanlılar hariç)
+        picked += [i for i in order if i not in picked and scores[i] >= 3 and 0 <= i < len(items)]
+    if len(picked) < min(keep, 6):
         picked += [i for i in order if i not in picked and scores[i] > 0 and 0 <= i < len(items)]
     print(f"[eleme] {len(items)} adaydan {len(picked[:keep])} haber seçildi "
           f"(puan ≥{MIN_SCORE}: {sum(1 for v in scores.values() if v >= MIN_SCORE)})")
