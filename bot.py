@@ -363,11 +363,12 @@ def rank_news(items, keep):
     önem sırasıyla döndürür. Hata olursa eleme yapılmadan eski liste döner (bot durmasın)."""
     if len(items) <= keep:
         return items
-    lst = [{"no": i, "kategori": x.get("_kat", ""), "kaynak": x.get("kaynak", ""),
+    lst = [{"no": i, "kategori": x.get("_kat", ""), "kaynak": x.get("kaynak", ""), "saat": x.get("saat", ""),
             "baslik": x["baslik"], "ozet": x.get("ozet", "")[:160]} for i, x in enumerate(items)]
     prompt = f"""Aşağıdaki haber adaylarının her birine Türkiye'deki okur için önem puanı ver.
 {ONEM_OLCUTU}
-Aynı olayı anlatan haberlerden sadece EN BİLGİLİ olanı puanla, diğerlerine 0 ver.
+Aynı olayı anlatan haberlerden sadece EN YENİ ve KESİNLEŞMİŞ olanı (saat alanına bak; "bekleniyor" yerine
+"gerçekleşti") puanla, aynı konudaki eski/beklenti haberlerine 0 ver.
 DAHA ÖNCE PAYLAŞILANLAR listesindeki olaylara (önemli yeni gelişme yoksa) 0 ver.
 
 DAHA ÖNCE PAYLAŞILANLAR:
@@ -480,13 +481,18 @@ def summarize_daily(news):
     prompt = f"""Bugünün haberleri kategorilere ayrılmış olarak aşağıda. Her kategori için
 günün en önemli haberlerini seç. "Karışık" altındaki haberleri konusuna göre uygun kategoriye
 (Gündem/Siyaset/Ekonomi/Dünya/Teknoloji/Spor) yerleştir; çıktıda "Karışık" diye kategori olmasın.
-"Siyaset": parti, meclis, seçim, siyasetçi açıklamaları. "Gündem": Türkiye'deki diğer her şey (yasa/
+"Siyaset": SADECE Türkiye siyaseti (parti, meclis, seçim, Türk siyasetçiler). Yabancı ülke siyaseti, BM,
+ABD seçimleri vb. "Dünya"ya yazılır. "Gündem": Türkiye'deki diğer her şey (yasa/
 yönetmelik, kaza, hava, eğitim, sağlık, ilginç olaylar).
 Aynı olayı farklı ajanslardan gelse de tek madde olarak yaz. Her kategoride maddeleri ÖNEM SIRASIYLA
 yaz (en önemli en üstte). Kategori başına madde sayısı: {json.dumps(counts, ensure_ascii=False)}.
 Her madde en fazla {DAILY_CHARS} karakter, TEK KISA CÜMLE olsun: manşet gibi net ve vurucu, rakam
 varsa mutlaka yaz (ör. "Zorunlu kış lastiği uygulaması yarın başlıyor.", "Real Madrid, Arda Güler'e
 yıllık 8 milyon euroluk 5 yıllık sözleşme teklif etti."). Gereksiz unvan, tarih ve ayrıntı yazma.
+GÜNCELLİK: Haberlerin "saat" alanına bak. Aynı konuda gün içinde birden fazla haber varsa SADECE EN SON
+durumu yaz: sabah "indirim bekleniyor", akşam "indirim geldi" ise yalnızca "indirim geldi" (yeni fiyatla) yazılır;
+"beklentisi oluştu", "bekleniyor", "gündemde" gibi haberleri, aynı konuda kesinleşmiş/daha yeni haber varsa ASLA yazma.
+Aynı olay iki farklı kategoride YAZILMAZ (ör. benzin hem Gündem hem Ekonomi'de olmaz).
 Bir kategoride verilen listede uygun haber YOKSA o kategoriyi çıktıya HİÇ YAZMA; "haber bulunmuyor",
 "gelişme yok" gibi boş madde ASLA yazma. Madde sayısı üst sınırdır, haber azsa daha az yaz.
 Benzin, motorin, LPG zam/indirim haberi varsa Ekonomi'nin EN ÜSTÜNE yaz ve günün 5 manşetine de al.
