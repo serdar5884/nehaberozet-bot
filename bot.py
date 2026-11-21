@@ -391,6 +391,9 @@ Adaylar:
         picked += [i for i in order if i not in picked and scores[i] >= 3 and 0 <= i < len(items)]
     if len(picked) < min(keep, 6):
         picked += [i for i in order if i not in picked and scores[i] > 0 and 0 <= i < len(items)]
+    for i in scores:
+        if 0 <= i < len(items):
+            items[i]["_puan"] = scores[i]
     print(f"[eleme] {len(items)} adaydan {len(picked[:keep])} haber seçildi "
           f"(puan ≥{MIN_SCORE}: {sum(1 for v in scores.values() if v >= MIN_SCORE)})")
     return [items[i] for i in picked[:keep]]
@@ -463,6 +466,14 @@ def turkey_first(res, items_key, cards_key):
     return res
 
 
+BOS = re.compile(r"(haber[i]? (bulunmuyor|yok|bulunamad)|bulunmuyor\.?$|gelişme (yok|bulunmuyor)|"
+                 r"bilgi (yok|bulunmuyor)|yer almıyor|haber verilmedi|^yok\.?$|^-+$)", re.I)
+
+
+def _bos_madde(l):
+    return not str(l).strip() or len(str(l).strip()) < 12 or bool(BOS.search(str(l).strip()))
+
+
 def summarize_daily(news):
     news = _compact(news)
     counts = {c: n for c, n in DAILY_ITEMS.items() if c in news or "Karışık" in news}
@@ -476,6 +487,8 @@ yaz (en önemli en üstte). Kategori başına madde sayısı: {json.dumps(counts
 Her madde en fazla {DAILY_CHARS} karakter, TEK KISA CÜMLE olsun: manşet gibi net ve vurucu, rakam
 varsa mutlaka yaz (ör. "Zorunlu kış lastiği uygulaması yarın başlıyor.", "Real Madrid, Arda Güler'e
 yıllık 8 milyon euroluk 5 yıllık sözleşme teklif etti."). Gereksiz unvan, tarih ve ayrıntı yazma.
+Bir kategoride verilen listede uygun haber YOKSA o kategoriyi çıktıya HİÇ YAZMA; "haber bulunmuyor",
+"gelişme yok" gibi boş madde ASLA yazma. Madde sayısı üst sınırdır, haber azsa daha az yaz.
 Benzin, motorin, LPG zam/indirim haberi varsa Ekonomi'nin EN ÜSTÜNE yaz ve günün 5 manşetine de al.
 Rutin tören/ziyaret/temenni haberleri yerine insanların konuşacağı, merak edeceği, hayatını etkileyen
 haberleri seç; kapsamlı ol, her kategoride farklı konulardan haber olsun.
@@ -1541,13 +1554,22 @@ def main():
             sys.exit("Haber bulunamadı.")
         flat = [dict(x, _kat=c) for c, items in _compact(news, per_cat=25).items() for x in items][:160]
         ranked = rank_news(flat, sum(DAILY_ITEMS.values()) + 20)
-        if ranked:
+        if ranked:   # her kategoriden en az birkaç aday kalsın (eleme bir kategoriyi tamamen silmesin)
+            have = {id(x) for x in ranked}
+            for c in {x.get("_kat") for x in flat}:
+                n = sum(1 for x in ranked if x.get("_kat") == c)
+                extra = sorted((x for x in flat if x.get("_kat") == c and id(x) not in have
+                                and x.get("_puan", 1) > 0), key=lambda x: -x.get("_puan", 1))
+                ranked += extra[:max(0, 4 - n)]
+            for x in ranked:
+                x.pop("_puan", None)
             news = {}
             for x in ranked:
                 news.setdefault(x.pop("_kat", "Karışık"), []).append(x)
         res = turkey_first(summarize_daily(news), None, "mansetler")
         oz = res.get("ozet", {})
-        res["ozet"] = {c: oz[c] for c in DAILY_ITEMS if oz.get(c)}   # sabit sıra, "Karışık" yok
+        res["ozet"] = {c: [l for l in oz[c] if not _bos_madde(l)] for c in DAILY_ITEMS if oz.get(c)}
+        res["ozet"] = {c: l for c, l in res["ozet"].items() if l}   # boş kategori hiç yazılmaz
         x_ozet = {c: l[:X_DAILY_ITEMS.get(c, len(l))] for c, l in res["ozet"].items()}   # X: eski sayılar
         tweets = build_daily(x_ozet, clean_tags(res.get("etiketler")))
         card = os.path.join(HERE, "gunun_ozeti.png")
