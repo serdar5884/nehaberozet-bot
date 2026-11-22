@@ -1277,7 +1277,7 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
     fc = []
     for i, d in enumerate(durs):   # hafif yakınlaşma (Ken Burns)
         n = int(d * fr) + 2
-        fc.append(f"[{i}:v]scale=2160:-1,zoompan=z='min(zoom+0.0007,1.06)':d={n}:"
+        fc.append(f"[{i}:v]scale=2160:-1,zoompan=z='min(zoom+0.0004,1.03)':d={n}:"
                   f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fr},setsar=1,format=yuv420p[v{i}]")
     last, ofs = "[v0]", 0.0
     for i in range(1, len(frames)):

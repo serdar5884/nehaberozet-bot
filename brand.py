@@ -449,39 +449,45 @@ STORY_SIZE = (1080, 1920)
 
 
 def make_story_frame(card_path, path, top_text="", bottom_text="", hook=""):
+    """9:16 kare. Uzun ekranlı telefonlarda (20:9) Instagram videoyu ekranı dolduracak kadar büyütüp
+    yanlardan ~%12 kırpıyor; bu yüzden kart ve yazılar ortadaki GÜVENLİ ALANDA (yanlardan 150 px içeride)."""
     W, H = STORY_SIZE
+    SAFE = 150
     img = Image.new("RGB", (W, H), INK)
     d = ImageDraw.Draw(img)
-    card = Image.open(card_path).convert("RGB")
-    if card.size != IG_SIZE:
-        card = _cover(card, *IG_SIZE)
-    y = (H - IG_SIZE[1]) // 2
-    img.paste(card, (0, y))
-    if hook:   # Reels'in ilk saniyesi: kaydırmayı durduran büyük manşet
+    cw = W - 2 * SAFE                                   # 780 px
+    ch = int(cw * IG_SIZE[1] / IG_SIZE[0])              # 975 px (4:5)
+    card = Image.open(card_path).convert("RGB").resize((cw, ch), Image.LANCZOS)
+    x, y = SAFE, (H - ch) // 2 + 20
+    d.rounded_rectangle([x - 6, y - 6, x + cw + 6, y + ch + 6], 26, fill=BG)   # ince sarı çerçeve
+    mask = Image.new("L", (cw, ch), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, cw, ch], 22, fill=255)
+    img.paste(card, (x, y), mask)
+    if hook:   # Reels'in ilk saniyesi: kaydırmayı durduran büyük manşet (güvenli alan içinde)
         hk = hook.replace("i", "İ").replace("ı", "I").upper()
-        s = 92
-        while s > 44:
+        s = 80
+        while s > 40:
             f = font("Black", s)
-            lines = _wrap(d, hk, f, W - 120)
+            lines = _wrap(d, hk, f, W - 2 * SAFE - 40)
             if len(lines) <= 2:
                 break
             s -= 4
         lh = int(s * 1.12)
-        box_h = lh * len(lines) + 40
-        y0 = max(20, y - box_h - 24)
-        d.rounded_rectangle([40, y0, W - 40, y0 + box_h], 28, fill=ACCENT)
+        box_h = lh * len(lines) + 36
+        y0 = max(170, y - box_h - 34)
+        d.rounded_rectangle([SAFE - 10, y0, W - SAFE + 10, y0 + box_h], 26, fill=ACCENT)
         for k, ln in enumerate(lines):
             tw = d.textlength(ln, font=f)
-            d.text(((W - tw) / 2, y0 + 16 + k * lh), ln, font=f, fill=WHITE)
+            d.text(((W - tw) / 2, y0 + 14 + k * lh), ln, font=f, fill=WHITE)
     elif top_text:
-        f = font("Black", 52)
-        t = top_text.replace("i", "İ").replace("ı", "I").upper() if top_text.isupper() else top_text
+        f = font("Black", 48)
+        t = top_text
         tw = d.textlength(t, font=f)
-        d.rounded_rectangle([(W - tw) / 2 - 36, y - 120, (W + tw) / 2 + 36, y - 30], 45, fill=BG)
-        d.text(((W - tw) / 2, y - 112), t, font=f, fill=INK)
+        d.rounded_rectangle([(W - tw) / 2 - 32, y - 112, (W + tw) / 2 + 32, y - 30], 41, fill=BG)
+        d.text(((W - tw) / 2, y - 105), t, font=f, fill=INK)
     if bottom_text:
-        f = font("ExtraBold", 40)
+        f = font("ExtraBold", 38)
         tw = d.textlength(bottom_text, font=f)
-        d.text(((W - tw) / 2, y + IG_SIZE[1] + 40), bottom_text, font=f, fill=BG)
+        d.text(((W - tw) / 2, y + ch + 36), bottom_text, font=f, fill=BG)
     img.save(path, "JPEG", quality=92)
     return path
