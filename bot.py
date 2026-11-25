@@ -259,7 +259,9 @@ RULES = """Kurallar: Türkçe, tarafsız, haber ajansı dili.
 Her madde okurun haberi linke tıklamadan anlayacağı kadar DETAYLI olsun:
 kim/ne, nerede, varsa rakam (oran, tutar, kişi sayısı, skor) ve neden ya da sonucu yaz.
 Sadece verilen bilgiyi kullan; yorum, tahmin, abartı ekleme. Aynı olayı tekrar yazma.
-Link, hashtag, emoji kullanma. Cümleler "-dı/-di, -acak" gibi haber kipiyle bitsin."""
+Link, hashtag, emoji kullanma. Cümleler "-dı/-di, -acak" gibi haber kipiyle bitsin.
+Her madde YÜKLEMİ OLAN TAM CÜMLE olsun (yarım cümle yok). Maç sonucunda SKOR, faiz/zam/maaş haberinde
+YENİ RAKAM zorunlu. Altın fiyatını gram olarak ver (kilogram değil). Aynı olayı iki kez yazma."""
 
 
 def _claude_call(client, prompt, max_tokens):
@@ -310,7 +312,7 @@ def _compact(news, per_cat=15, chars=300):
 
 
 HISTORY_FILE = os.path.join(HERE, "gecmis.json")
-HISTORY_HOURS = 30
+HISTORY_HOURS = 72   # 3 gün: aynı haber yeni gelişme olmadan tekrar çıkmasın
 
 
 def load_history():
@@ -329,7 +331,7 @@ def save_history(history, new_items):
     history = history + [{"t": now, "h": x} for x in new_items if x]
     try:
         with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-            json.dump(history[-200:], f, ensure_ascii=False)
+            json.dump(history[-400:], f, ensure_ascii=False)
         print(f"[geçmiş] {len(new_items)} haber kaydedildi (toplam {len(history)})")
     except Exception as e:
         print(f"[geçmiş] kaydedilemedi: {e}")
@@ -343,7 +345,9 @@ ONEM_OLCUTU = """ÖNEM PUANI (1-10):
       sert hareket, okul/tatil kararı, büyük kulüplerin maç sonucu ve transferi, son dakika gelişmeler.
 5-6:  Ortalama ilgi çeken haber.
 1-4:  Rutin tören, ziyaret, açılış, kutlama, anma, protokol, açıklama/temenni, yerel küçük olay, magazin,
-      reklam kokan haber, bir kişinin sadece görüş bildirdiği haber.
+      reklam kokan haber, bir kişinin sadece görüş bildirdiği haber; hakem atamaları, maç ÖNCESİ haberler,
+      "X. kez", "rekor sayıda" gibi istatistik dolguları; Türkiye'yi ilgilendirmeyen yabancı şirket haberleri;
+      BEKLENTİ / SENARYO / İDDİA haberleri ("bekleniyor", "hesaplanıyor", "gündemde", "masada", "kulis").
 Aynı olay birden fazla ajansta geçiyorsa daha önemlidir (+1). Türkiye'deki okuru ilgilendirmeyen dünya
 haberine en fazla 6 ver (çok büyük gelişme değilse)."""
 
@@ -358,9 +362,53 @@ def _akaryakit(text):
             and any(re.search(rf"\b{w}", t) for w in FIYAT_DEGISIM))
 
 
+_STOP = {"ile", "icin", "olarak", "olan", "veya", "daha", "kadar", "sonra", "once", "gibi", "yeni", "bugun",
+         "turkiye", "turk", "haber", "dedi", "etti", "oldu", "yapti", "yapildi", "eden", "edilen"}
+
+
+def _sig(text):
+    return {w for w in re.findall(r"[a-z0-9]{4,}", _fold(text)) if w not in _STOP}
+
+
+def _nums(text):
+    return set(re.findall(r"\d+(?:[.,]\d+)?", str(text)))
+
+
+def _benzer(a, b, esik=0.6):
+    sa, sb = _sig(a), _sig(b)
+    return bool(sa) and len(sa & sb) / len(sa) >= esik
+
+
+def tekrar_mi(baslik, ozet=""):
+    """Son 3 günde paylaşılmış bir haberin aynısı mı? Yeni rakam (yeni gelişme) varsa tekrar sayılmaz."""
+    for h in HISTORY:
+        if _benzer(baslik, h.get("h", "")) and not (_nums(baslik + " " + ozet[:200]) - _nums(h.get("h", ""))):
+            return True
+    return False
+
+
+RUTIN = re.compile(r"(maç(ı|ını) .{0,40}yönetecek|hakem(ler)?i? (belli oldu|açıklandı|atandı)|\b\d+\. kez\b|"
+                   r"düdük çalacak|kura çekimi(nde)? .{0,20}rakipleri)", re.I)
+
+
+def ele_rutin(items):
+    """Kesin elenecekler: son 3 günde paylaşılan haberin aynısı, hakem atamaları, 'X. kez' dolguları."""
+    out, n_tek, n_rut = [], 0, 0
+    for x in items:
+        if RUTIN.search(x.get("baslik", "")):
+            n_rut += 1
+        elif tekrar_mi(x.get("baslik", ""), x.get("ozet", "")):
+            n_tek += 1
+        else:
+            out.append(x)
+    print(f"[eleme] {n_tek} tekrar, {n_rut} rutin haber atıldı")
+    return out
+
+
 def rank_news(items, keep):
     """1. aşama ELEME: tüm adayları Claude'a puanlatır, MIN_SCORE altını atar, en önemli `keep` tanesini
     önem sırasıyla döndürür. Hata olursa eleme yapılmadan eski liste döner (bot durmasın)."""
+    items = ele_rutin(items)
     if len(items) <= keep:
         return items
     lst = [{"no": i, "kategori": x.get("_kat", ""), "kaynak": x.get("kaynak", ""), "saat": x.get("saat", ""),
@@ -413,7 +461,9 @@ SEÇİM KURALLARI:
   (litre fiyatını ve ne kadar değiştiğini yaz; ör. "Benzine 1,25 lira zam geldi, İstanbul'da litresi 47,10 lira oldu.").
 - Sıralama: önce Türkiye haberleri (en çarpıcı Türkiye haberi EN ÜSTTE, ilk tweet ve ilk kart o olur),
   dünya haberi varsa EN SONDA.
+- Gözaltı/tutuklama/operasyon/asayiş haberlerinden EN FAZLA 1 tane seç.
 - Dikkat çekici olsun ama abartma, tık tuzağı yapma, haberde olmayan bilgi ekleme.
+- İLK madde en fazla 170 karakter olsun (X'te ilk tweete sığması için).
 - Haberlerin "saat" alanına bak: EN YENİ haberleri tercih et.
 - Aşağıdaki DAHA ÖNCE PAYLAŞILANLAR listesindeki olayları TEKRAR SEÇME. Aynı olayda gerçekten
   önemli YENİ bir gelişme varsa (ölü sayısı arttı, zanlı yakalandı, karar açıklandı) seçebilirsin;
@@ -435,14 +485,15 @@ biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin �
 mağdur isimlerini etiket yapma.
 
 Ayrıca Instagram için:
-- "soru": okuru yoruma davet eden, bu haberlerden biriyle ilgili KISA ve tarafsız bir soru
+- "soru": okuru yoruma davet eden, bu haberlerden BİRİNE ÖZEL kısa ve tarafsız bir soru; "Sizce bugünün
+  en önemli haberi hangisi?" gibi GENEL soru YASAK
   (ör. "Sizce yeni asgari ücret yeterli mi?", "Milli maçı izlediniz mi, skoru nasıl buldunuz?").
   Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
   SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
 - "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
   (ilk/en çarpıcı haberden; ör. "Benzine zam geldi", "Asgari ücret belli oldu", "Okullar tatil").
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
-- "arama": insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
+- "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
 {{"soru": "...", "kanca": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
@@ -475,6 +526,39 @@ def _bos_madde(l):
     return not str(l).strip() or len(str(l).strip()) < 12 or bool(BOS.search(str(l).strip()))
 
 
+YUKLEM = re.compile(r"(d[ıiuü]|t[ıiuü]|[ae]c[ae]k|yor|m[ıiuü]ş|d[ıiuü]r|t[ıiuü]r|(d[ıiuü]|t[ıiuü]|yor|m[ıiuü]ş)l[ae]r|"
+                    r"m[ae]z|m[ae]l[ıi]|[ae]b[ıi]l[ıi]r|yok|var|oldu|olacak)$")
+
+
+def _yarim(l):
+    son = re.sub(r"[^\wçğıöşü]", "", _sonkelime(l).lower())
+    return bool(son) and not YUKLEM.search(son)
+
+
+def _sonkelime(l):
+    w = str(l).strip().rstrip(".!?…\"'”").split()
+    return w[-1] if w else ""
+
+
+def tamamla(lines):
+    """Yüklemsiz/yarım maddeleri Claude'a tam cümle olarak yeniden yazdırır (sadece gerekirse)."""
+    bad = [i for i, l in enumerate(lines) if _yarim(l)][:15]
+    if not bad:
+        return lines
+    try:
+        fixed = ask_claude("Aşağıdaki haber maddeleri yarım ya da yüklemsiz. Her birini ANLAMINI DEĞİŞTİRMEDEN, yeni bilgi "
+                           "eklemeden, haber kipinde biten tek tam cümle olarak yeniden yaz (aynı uzunlukta). "
+                           f"SADECE JSON dizi döndür, aynı sırayla: [\"...\", ...]\n\n{json.dumps([lines[i] for i in bad], ensure_ascii=False)}")
+        lines = list(lines)
+        for i, f in zip(bad, fixed if isinstance(fixed, list) else []):
+            if isinstance(f, str) and 15 < len(f) < 260:
+                lines[i] = f
+        print(f"[yazım] {len(bad)} yarım madde düzeltildi")
+    except Exception as e:
+        print(f"[yazım] düzeltilemedi: {e}")
+    return lines
+
+
 def summarize_daily(news):
     news = _compact(news)
     counts = {c: n for c, n in DAILY_ITEMS.items() if c in news or "Karışık" in news}
@@ -499,7 +583,9 @@ Benzin, motorin, LPG zam/indirim haberi varsa Ekonomi'nin EN ÜSTÜNE yaz ve gü
 Rutin tören/ziyaret/temenni haberleri yerine insanların konuşacağı, merak edeceği, hayatını etkileyen
 haberleri seç; kapsamlı ol, her kategoride farklı konulardan haber olsun.
 Türkçe, tarafsız, haber ajansı dili. Sadece verilen bilgiyi kullan; yorum, tahmin, abartı ekleme.
-Link, hashtag, emoji kullanma.
+Link, hashtag, emoji kullanma. Her madde yüklemi olan TAM cümle; maç sonucunda skor, faiz/zam/maaş
+haberinde yeni rakam zorunlu; altın gram fiyatıyla. Hakem atamaları, "X. kez" dolguları ve beklenti/
+senaryo haberleri yazılmaz. Bir kategoride en fazla 2 asayiş (gözaltı/operasyon) haberi.
 Ayrıca günün EN ÖNEMLİ 5 haberi için (önce Türkiye haberleri önem sırasına göre, dünya haberleri en sonda) görsel kart bilgisi ver:
 en fazla 70 karakterlik manşet, kategori ve görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
 Haberin ana öznesi tanınmış gerçek bir kişiyse "kisi" alanına Vikipedi'deki tam adını yaz, değilse "".
@@ -507,14 +593,15 @@ Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "".
 {GÖRSEL_KURALLARI}
 
 Ayrıca Instagram için:
-- "soru": okuru yoruma davet eden, bu haberlerden biriyle ilgili KISA ve tarafsız bir soru
+- "soru": okuru yoruma davet eden, bu haberlerden BİRİNE ÖZEL kısa ve tarafsız bir soru; "Sizce bugünün
+  en önemli haberi hangisi?" gibi GENEL soru YASAK
   (ör. "Sizce yeni asgari ücret yeterli mi?", "Milli maçı izlediniz mi, skoru nasıl buldunuz?").
   Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
   SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
 - "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
   (ilk/en çarpıcı haberden; ör. "Benzine zam geldi", "Asgari ücret belli oldu", "Okullar tatil").
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
-- "arama": insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
+- "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
 {{"soru": "...", "kanca": "...", "arama": ["...", "..."], "etiketler": ["#...", "#..."],
@@ -550,10 +637,16 @@ def x_fit(text, limit=None):
     return t.rstrip(" ,;:-") + "…"
 
 
+ETIKET_YAZIM = {"sondakika": "#SonDakika", "gundem": "#Gündem", "gündem": "#Gündem", "ekonomi": "#Ekonomi",
+                "dunya": "#Dünya", "dünya": "#Dünya", "spor": "#Spor", "teknoloji": "#Teknoloji",
+                "siyaset": "#Siyaset", "haber": "#Haber", "turkiye": "#Türkiye", "türkiye": "#Türkiye"}
+
+
 def clean_tags(tags, limit=2):
     out = []
     for t in tags or []:
         t = "#" + re.sub(r"[^\wçğıöşüÇĞİÖŞÜ]", "", str(t).lstrip("#"))
+        t = ETIKET_YAZIM.get(t[1:].lower(), t)
         if len(t) > 2 and t.lower() not in [o.lower() for o in out]:
             out.append(t)
     return out[:limit]
@@ -607,10 +700,14 @@ def build_flash(lines, tags=()):
     return tweets
 
 
-def build_daily(summary, tags=()):
+def build_daily(summary, tags=(), top=""):
     tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
-    intro = (f"#GünününÖzeti | Bugün neler oldu? Sizin için kısaca özetledik. ({tarih})\n\n"
-             f"🔔 Takip edin, gündemi tek gönderide yakalayın.")
+    n = sum(len(l) for l in summary.values())
+    if top:   # ilk tweet günün 1 numaralı haberiyle açılır
+        intro = f"#GünününÖzeti | {tarih}\n\n🔴 {x_fit(top, 150)}\n\nGünün {n} önemli haberi 👇"
+    else:
+        intro = (f"#GünününÖzeti | Bugün neler oldu? Sizin için kısaca özetledik. ({tarih})\n\n"
+                 f"🔔 Takip edin, gündemi tek gönderide yakalayın.")
     intro = add_tags(intro, [t for t in tags if t.lower() != "#günününözeti"])
     outro = (f"🟨 Her gece günün özeti, gün içinde kısa flaşlar.\n"
              f"Özet Haberler için Takip Et & 🔔 Aç")
@@ -751,6 +848,11 @@ BANNED_WORDS = (
     "bikini", "swimsuit", "swimwear", "bathing suit", "lingerie", "underwear", "bra", "panties",
     "topless", "nude", "naked", "nudity", "sexy", "erotic", "sensual", "seductive", "cleavage",
     "miniskirt", "bodysuit", "stripper", "striptease", "pin up", "pinup", "boudoir", "glamour")
+# Habere yanlış anlam katan etiketler (9/11 fotoğrafı, oyun bağımlılığı, kumar, açık artırma...)
+KARA_LISTE = ("9 11", "911", "9/11", "september 11", "world trade center", "twin towers", "new york",
+              "terrorist", "terrorism", "isis", "gaming", "gamer", "video game", "addiction", "casino",
+              "gambling", "poker", "auction", "mountain rescue", "halloween", "christmas", "santa", "zombie",
+              "horror", "skull", "blood", "corpse", "dead body", "gun", "pistol", "rifle", "weapon")
 # Kadın / heykel / moda içeren stok fotoğraf hiç kullanılmaz (açık giyim, çıplak heykel riski)
 WOMAN_WORDS = ("woman", "women", "girl", "girls", "lady", "ladies", "female", "model", "models", "bride",
                "actress", "fashion", "beauty", "fitness", "yoga", "dance", "dancer", "dancing", "legs",
@@ -783,7 +885,8 @@ def _tokens(text):
 def banned(text):
     """Etiket/açıklamada yasak içerik var mı? (plaj/havuz + kadın/insan da elenir: açık giyim riski)"""
     toks = _tokens(text)
-    if any(w in toks for w in BANNED_WORDS) or any(w in toks for w in WOMAN_WORDS):
+    if any(w in toks for w in BANNED_WORDS) or any(w in toks for w in WOMAN_WORDS) \
+            or any(w in toks for w in KARA_LISTE) or "9 11" in _fold(text):
         return True
     return any(w in toks for w in BEACH_WORDS) and any(w in toks for w in PEOPLE_WORDS)
 
@@ -805,9 +908,16 @@ def _has(h, words):
     return any(w in toks for w in words)
 
 
+_USED_STOCK = set()   # aynı stok fotoğraf bir çalışmada (gönderide) bir kez kullanılır
+
+
 def _pick(hits):
-    hits = [h for h in hits if h.get("largeImageURL")]
-    return hits[NOW.day % min(len(hits), 5)] if hits else None
+    hits = [h for h in hits if h.get("largeImageURL") and h.get("id") not in _USED_STOCK]
+    if not hits:
+        return None
+    h = hits[NOW.day % min(len(hits), 5)]
+    _USED_STOCK.add(h.get("id"))
+    return h
 
 
 GENERIC = {"photo", "image", "picture", "background", "people", "person", "with", "from", "and",
@@ -903,6 +1013,17 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
 WIKI_HEADERS = {"User-Agent": "NeHaberOzetBot/1.0 (automated news summary account on X)"}
 
 
+def _wget(url, timeout=25, params=None):
+    """Wikimedia API isteği; hız sınırında (429) bekleyip 3 kez dener."""
+    r = None
+    for k in range(3):
+        r = requests.get(url, headers=WIKI_HEADERS, timeout=timeout, params=params)
+        if r.status_code != 429:
+            return r
+        time.sleep(4 * (k + 1))
+    return r
+
+
 def _strip_html(t):
     return re.sub(r"<[^>]+>", "", t or "").strip()
 
@@ -970,7 +1091,7 @@ def place_photo(place, topic, idx, place_only=False):
     try:
         for q in queries:
             print(f"[foto] Wikimedia'da yer aranıyor: '{q}'")
-            r = requests.get("https://commons.wikimedia.org/w/api.php", headers=WIKI_HEADERS, timeout=25,
+            r = _wget("https://commons.wikimedia.org/w/api.php", timeout=25,
                              params={"action": "query", "generator": "search", "gsrnamespace": 6,
                                      "gsrsearch": f"{q} filetype:bitmap", "gsrlimit": 25,
                                      "prop": "imageinfo", "iiprop": "url|extmetadata|size",
@@ -1028,7 +1149,18 @@ def _risky_woman(claims):
     return "Q6581072" in ids("P21") and bool(ids("P106") & RISKY_JOBS)
 
 
+_PERSON_CACHE = {}
+
+
 def person_photo(name, idx):
+    """Aynı kişi bir çalışmada bir kez aranır (Wikimedia hız sınırına takılmasın)."""
+    if name in _PERSON_CACHE:
+        return _PERSON_CACHE[name]
+    _PERSON_CACHE[name] = _person_photo(name, idx)
+    return _PERSON_CACHE[name]
+
+
+def _person_photo(name, idx):
     """Tanınmış kişinin Wikimedia Commons'taki serbest lisanslı fotoğrafı.
     Wikidata'da insan (Q5) olan ve fotoğrafı (P18) bulunan kayıt aranır.
     Dönüş: (dosya_yolu, 'Foto: Sahibi / Wikimedia, CC BY-SA 4.0') ya da (None, None)"""
@@ -1036,14 +1168,14 @@ def person_photo(name, idx):
         return None, None
     try:
         print(f"[foto] Wikimedia'da kişi aranıyor: '{name}'")
-        r = requests.get("https://www.wikidata.org/w/api.php", headers=WIKI_HEADERS, timeout=20,
+        r = _wget("https://www.wikidata.org/w/api.php", timeout=20,
                          params={"action": "wbsearchentities", "search": name, "language": "tr",
                                  "uselang": "tr", "type": "item", "limit": 5, "format": "json"})
         ids = [x["id"] for x in r.json().get("search", [])]
         if not ids:
             print("[foto] Wikidata'da kişi bulunamadı")
             return None, None
-        r = requests.get("https://www.wikidata.org/w/api.php", headers=WIKI_HEADERS, timeout=20,
+        r = _wget("https://www.wikidata.org/w/api.php", timeout=20,
                          params={"action": "wbgetentities", "ids": "|".join(ids),
                                  "props": "claims", "format": "json"})
         ents = r.json().get("entities", {})
@@ -1061,7 +1193,7 @@ def person_photo(name, idx):
         if not filename:
             print("[foto] Kişinin Wikimedia fotoğrafı yok")
             return None, None
-        r = requests.get("https://commons.wikimedia.org/w/api.php", headers=WIKI_HEADERS, timeout=20,
+        r = _wget("https://commons.wikimedia.org/w/api.php", timeout=20,
                          params={"action": "query", "titles": f"File:{filename}", "prop": "imageinfo",
                                  "iiprop": "url|extmetadata", "iiurlwidth": 1280, "format": "json"})
         page = next(iter(r.json()["query"]["pages"].values()))
@@ -1146,6 +1278,8 @@ def local_photo(m, idx):
 
 
 _PHOTO_CACHE = {}
+OLUM = re.compile(r"(şehit|hayatını kaybett|öldü|ölü |ölümü|ölümlü|can verdi|cenaze|toprağa veril|yaşamını yitir|"
+                  r"cansız beden|vefat)", re.I)
 
 
 # Bu kelimeler başlıkta geçerse görsel aramasını Claude'a bırakmadan sabitle (yanlış belge/sertifika
@@ -1203,6 +1337,10 @@ def _photo_for(m, idx):
             photo, credit = place_photo(m.get("yer", ""), m.get("gorsel_ana", ""), idx, True)
         if photo:
             _PHOTO_CACHE[key] = (photo, credit, False)
+        elif OLUM.search(m.get("baslik", "")):
+            # şehit/ölüm haberinde temsili stok fotoğraf yanıltıcı ve saygısız olabilir -> sade sarı kart
+            print("[foto] ölüm/şehit haberi: stok fotoğraf yerine sade kart")
+            _PHOTO_CACHE[key] = (None, None, True)
         else:
             _PHOTO_CACHE[key] = (stock_photo(m.get("gorsel", ""), idx, bool(m.get("turkiye")),
                                              m.get("gorsel_yedek", ""), m.get("gorsel_ana", ""),
@@ -1230,11 +1368,26 @@ def headline_card(m, idx, size, ext="png"):
 CREDITS = []   # Wikimedia fotoğraf kaynakları (Instagram açıklamasına da yazılır)
 
 
+GENEL_SORU = re.compile(r"(en önemli haber|hangi haber|bugünün haberleri|gündemi nasıl|ne düşünüyorsunuz\??$)", re.I)
+
+
+def _soru(res):
+    """Habere özel soru; genel ("en önemli haber hangisi?") soru yazılmaz."""
+    q = re.sub(r"\s+", " ", str(res.get("soru", "") or "")).strip()
+    return "" if (not q or GENEL_SORU.search(q) or len(q) > 140) else q
+
+
 def _search_terms(res):
+    """Arama ifadeleri sadece gönderide gerçekten geçen konulardan (alakasız 'Galatasaray maç' olmasın)."""
+    icerik = " ".join(str(x) for x in (res.get("maddeler") or []))
+    icerik += " " + " ".join(l for ls in (res.get("ozet") or {}).values() for l in ls)
+    icerik += " " + " ".join(m.get("baslik", "") for m in (res.get("kartlar") or res.get("mansetler") or []))
+    sig = _sig(icerik)
     out = []
     for t in res.get("arama") or []:
         t = re.sub(r"\s+", " ", str(t).replace("#", "")).strip()
-        if 2 < len(t) <= 40 and t.lower() not in [o.lower() for o in out]:
+        genel = _fold(t).startswith(("son dakika", "gunun haber", "haber ozet", "gundem"))
+        if 2 < len(t) <= 40 and t.lower() not in [o.lower() for o in out] and (genel or (_sig(t) & sig)):
             out.append(t)
     return out[:5]
 
@@ -1390,7 +1543,7 @@ def instagram_flash(res, tags):
     first = cards[0]["baslik"] if cards else res["maddeler"][0]
     head = f"⚡ {first}\n👉 {len(res['maddeler'])} haber" + (", videoda" if IG_REELS else ", kaydır")
     cap = insta.make_caption(head, res["maddeler"], tags, credits=list(dict.fromkeys(CREDITS)),
-                             question=res.get("soru", ""), search=_search_terms(res))
+                             question=_soru(res), search=_search_terms(res))
     return slides, cap
 
 
@@ -1433,7 +1586,7 @@ def instagram_daily(res, tags):
                                             else "Bugün neler oldu? 👉 kaydır")
     cap = insta.make_caption(head, items, ["#günününözeti"] + list(tags),
                              credits=list(dict.fromkeys(CREDITS)), bullet=False,
-                             question=res.get("soru", ""), search=_search_terms(res))
+                             question=_soru(res), search=_search_terms(res))
     return slides[:10], cap
 
 
@@ -1543,7 +1696,7 @@ def instagram_weekly(res, tags, rng):
     head = f"📅 Haftanın Özeti | {rng}\nHaftaya damga vuran {len(lines)} haber 👉 kaydır"
     cap = insta.make_caption(head, [f"{i}. {x}" for i, x in enumerate(lines, 1)], ["#haftanınözeti"] + list(tags),
                              credits=list(dict.fromkeys(CREDITS)), bullet=False,
-                             question=res.get("soru", ""), search=_search_terms(res))
+                             question=_soru(res), search=_search_terms(res))
     return slides[:10], cap
 
 
@@ -1579,6 +1732,7 @@ def main():
         if not flat:
             sys.exit("Haber bulunamadı.")
         res = turkey_first(summarize_flash(flat), "maddeler", "kartlar")
+        res["maddeler"] = tamamla(res.get("maddeler", []))
         tweets = build_flash(res["maddeler"][:X_FLASH_ITEMS], clean_tags(res.get("etiketler")))  # X: en önemli 4
         if not res.get("manset") and res.get("kartlar"):
             res["manset"] = res["kartlar"][0]
@@ -1605,9 +1759,20 @@ def main():
         res = turkey_first(summarize_daily(news), None, "mansetler")
         oz = res.get("ozet", {})
         res["ozet"] = {c: [l for l in oz[c] if not _bos_madde(l)] for c in DAILY_ITEMS if oz.get(c)}
+        res["ozet"] = {c: tamamla(l) for c, l in res["ozet"].items()}
+        seen = []          # aynı olay iki kategoride olmasın (ilk geçtiği kategoride kalır)
+        for c in list(res["ozet"]):
+            keep_ = []
+            for l in res["ozet"][c]:
+                if not any(_benzer(l, o, 0.55) for o in seen):
+                    keep_.append(l)
+                    seen.append(l)
+            res["ozet"][c] = keep_
         res["ozet"] = {c: l for c, l in res["ozet"].items() if l}   # boş kategori hiç yazılmaz
         x_ozet = {c: l[:X_DAILY_ITEMS.get(c, len(l))] for c, l in res["ozet"].items()}   # X: eski sayılar
-        tweets = build_daily(x_ozet, clean_tags(res.get("etiketler")))
+        top = ((res.get("mansetler") or [{}])[0].get("baslik", "")
+               or next((l[0] for l in res["ozet"].values() if l), ""))
+        tweets = build_daily(x_ozet, clean_tags(res.get("etiketler")), top)
         card = os.path.join(HERE, "gunun_ozeti.png")
         brand.make_daily_card(card, NOW)
         images.append(card)
@@ -1653,7 +1818,7 @@ def main():
     if MODE == "flash" and len(failed) < len([p for p in ("x", "instagram") if p in PLATFORMS]):
         save_history(HISTORY, res.get("maddeler", []))      # en az bir platformda paylaşıldıysa
     elif MODE == "daily":
-        save_history(HISTORY, [])                          # sadece eski kayıtları temizle
+        save_history(HISTORY, [l for ls in res.get("ozet", {}).values() for l in ls])   # gün özeti de geçmişe
         if len(failed) < len([p for p in ("x", "instagram") if p in PLATFORMS]):
             save_day(res)                                  # Pazar'daki haftalık özet için arşiv
     if MODE == "daily" and NOW.weekday() == 6 and os.getenv("RAPOR", "1") == "1":   # Pazar gecesi haftalık rapor
