@@ -530,8 +530,24 @@ Haberler:
 # 3) TWEET METİNLERİ
 # ---------------------------------------------------------------------------
 def x_len(text):
-    """X sayımına yakın: emoji vb. 2 karakter sayılır."""
-    return sum(2 if ord(ch) > 0x2FFF else 1 for ch in text)
+    """X'in kendi sayımı: Latin/Türkçe harfler ve bazı noktalama 1, emoji ve diğer semboller (⚡ dahil) 2."""
+    n = 0
+    for ch in text:
+        o = ord(ch)
+        n += 1 if (o <= 0x10FF or 0x2000 <= o <= 0x200D or 0x2010 <= o <= 0x201F or 0x2032 <= o <= 0x2037) else 2
+    return n
+
+
+def x_fit(text, limit=None):
+    """Metni X sınırına sığdırır: önce son cümleyi/kelimeyi atar, sonuna … koyar."""
+    limit = limit or TWEET_LIMIT
+    if x_len(text) <= limit:
+        return text
+    t = text
+    while t and x_len(t + "…") > limit:
+        cut = max(t.rfind(" ", 0, len(t) - 1), t.rfind("\n", 0, len(t) - 1))
+        t = t[:cut] if cut > 0 else t[:-1]
+    return t.rstrip(" ,;:-") + "…"
 
 
 def clean_tags(tags, limit=2):
@@ -562,23 +578,32 @@ def build_flash(lines, tags=()):
     if LONG_POST:  # Premium: tek gönderi
         return [add_tags(head + "".join(f"\n\n🔸 {l}" for l in lines) + foot, tags)]
 
-    # Premium yoksa: sığanlar ilk tweette, kalanlar alt tweetlerde (flood)
-    tweets, cur = [], head
-    for line in lines:
-        cand = f"{cur}\n\n🔸 {line}"
-        if x_len(cand) > TWEET_LIMIT and cur != head:
-            tweets.append(cur)
-            cur = f"🔸 {line}"
+    # Premium yoksa: ilk tweete başlık + ilk haber (+ "devamı" eki) KESİN sığar; kalanlar alt tweetlerde
+    more = len(lines) > 1
+    head1 = f"{head} · {len(lines)} haber 👇" if more else head
+    tail1 = "\n\n👇 Daha Fazlası Yorumda" if more else foot
+    room = TWEET_LIMIT - x_len(head1 + "\n\n🔸 " + tail1)
+    first = f"{head1}\n\n🔸 {x_fit(lines[0], room)}" if lines else head1
+    # 2. sığan haber varsa ilk tweete ekle
+    rest = list(lines[1:])
+    while rest and x_len(f"{first}\n\n🔸 {rest[0]}{tail1}") <= TWEET_LIMIT:
+        first += f"\n\n🔸 {rest.pop(0)}"
+    tweets = [add_tags(first + tail1, tags) if not rest else first + tail1]
+    if rest:
+        tweets[0] = add_tags(tweets[0], tags)
+        cur = ""
+        for line in rest:
+            item = f"🔸 {x_fit(line, TWEET_LIMIT - 4)}"
+            cand = f"{cur}\n\n{item}" if cur else item
+            if x_len(cand) > TWEET_LIMIT:
+                tweets.append(cur)
+                cur = item
+            else:
+                cur = cand
+        if x_len(cur + foot) <= TWEET_LIMIT:
+            tweets.append(cur + foot)
         else:
-            cur = cand
-    if x_len(cur + foot) <= TWEET_LIMIT:
-        tweets.append(cur + foot)
-    else:
-        tweets += [cur, foot.strip()]
-    if len(tweets) > 1:
-        tweets[0] = tweets[0].replace(head, f"{head} · {len(lines)} haber 👇", 1)
-        tweets[0] += "\n\n👇 Daha Fazlası Yorumda"
-    tweets[0] = add_tags(tweets[0], tags)
+            tweets += [cur, foot.strip()]
     return tweets
 
 
@@ -603,6 +628,7 @@ def build_daily(summary, tags=()):
     for cat, lines in summary.items():
         cur = f"{CAT_ICON.get(cat, '🟨')} {cat}"
         for l in lines:
+            l = x_fit(l, TWEET_LIMIT - 6)
             cand = f"{cur}\n\n🔸 {l}"
             if x_len(cand) > TWEET_LIMIT:
                 tweets.append(cur)
@@ -647,6 +673,9 @@ def post(tweets, images=()):
     media_ids = [m for m in (upload_image(p) for p in images[:4]) if m]
     reply_to = None
     for i, t in enumerate(tweets):
+        if not LONG_POST and x_len(t) > TWEET_LIMIT:      # son güvenlik: X 280'i aşanı reddediyor
+            print(f"[X] {i + 1}. tweet {x_len(t)} karakter, kısaltılıyor")
+            t = x_fit(t)
         kw = {"text": t, "in_reply_to_tweet_id": reply_to}
         if i == 0 and media_ids:
             kw["media_ids"] = media_ids
@@ -1286,7 +1315,7 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
         last = f"[x{i}]"
     fc.append(f"[{len(frames)}:a]{af}[a]")
     cmd += ["-filter_complex", ";".join(fc), "-map", last, "-map", "[a]", "-t", f"{total:.2f}",
-            "-r", str(fr), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+            "-r", str(fr), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "3M", "-bufsize", "6M", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", out]
     subprocess.run(cmd, check=True)
     return out
@@ -1482,6 +1511,7 @@ def build_weekly(lines, rng, tags=()):
         return ["\n\n".join([intro] + [f"{i}. {l}" for i, l in enumerate(lines, 1)] + [outro])]
     tweets, cur = [intro], ""
     for i, l in enumerate(lines, 1):
+        l = x_fit(l, TWEET_LIMIT - 6)
         cand = f"{cur}\n\n{i}. {l}" if cur else f"{i}. {l}"
         if x_len(cand) > TWEET_LIMIT and cur:
             tweets.append(cur)
