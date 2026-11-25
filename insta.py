@@ -210,9 +210,9 @@ def publish_story(image_path):
 
 # ---------------------------------------------------------------------------
 # Paylaşım ve kaydetme çağrısı (Kabul Kapısı'ndaki "etiketle / gönder" çağrılarının haber versiyonu)
-CTA = ("📌 Kaydet, sonra oku\n"
-       "👇 Bu haberleri duyması gereken birini etiketle\n"
-       "📤 Sevdiklerine gönder, onlar da haberdar olsun")
+# Sade çağrı: "etiketle/yorum yap" gibi kalıplar Instagram'da etkileşim tuzağı sayılıp erişimi düşürebiliyor
+CTA = "📌 Kaydet, sonra oku · 📤 Sevdiklerine gönder"
+KAYNAK = []   # bot.py doldurur: bu gönderideki haberlerin kaynakları (AA, TRT Haber...)
 
 
 def make_caption(head, items, tags, foot=CTA + "\n\nÖzet Haberler için Takip Et & 🔔 Bildirimleri Aç",
@@ -227,6 +227,8 @@ def make_caption(head, items, tags, foot=CTA + "\n\nÖzet Haberler için Takip E
         parts = [head, f"💬 {question}" if question else "", body, foot]
         if credits:
             parts.append("\n".join(credits))
+        if KAYNAK:
+            parts.append("Kaynak: " + ", ".join(KAYNAK))
         if search:   # Instagram araması artık açıklamadaki kelimelere bakıyor
             parts.append("🔎 " + " · ".join(search))
         parts.append(" ".join(alltags[:5]))

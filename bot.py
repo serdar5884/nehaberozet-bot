@@ -491,7 +491,8 @@ Ayrıca Instagram için:
   Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
   SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
 - "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
-  (ilk/en çarpıcı haberden; ör. "Benzine zam geldi", "Asgari ücret belli oldu", "Okullar tatil").
+  (SİYASİ OLMAYAN en çarpıcı haberden — ekonomi, cebinize etkisi, hayatı etkileyen, spor; ör. "Benzine zam
+  geldi", "Asgari ücret belli oldu", "Okullar tatil").
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
 - "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
@@ -599,7 +600,8 @@ Ayrıca Instagram için:
   Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
   SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
 - "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
-  (ilk/en çarpıcı haberden; ör. "Benzine zam geldi", "Asgari ücret belli oldu", "Okullar tatil").
+  (SİYASİ OLMAYAN en çarpıcı haberden — ekonomi, cebinize etkisi, hayatı etkileyen, spor; ör. "Benzine zam
+  geldi", "Asgari ücret belli oldu", "Okullar tatil").
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
 - "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
@@ -711,6 +713,8 @@ def build_daily(summary, tags=(), top=""):
     intro = add_tags(intro, [t for t in tags if t.lower() != "#günününözeti"])
     outro = (f"🟨 Her gece günün özeti, gün içinde kısa flaşlar.\n"
              f"Özet Haberler için Takip Et & 🔔 Aç")
+    if insta.KAYNAK:
+        outro += "\n\nKaynak: " + ", ".join(insta.KAYNAK)
     blocks = []
     for cat, lines in summary.items():
         if lines:
@@ -1428,6 +1432,53 @@ def _ses(sure):
             "lowpass=f=5000," + fade)
 
 
+# ---------------------------------------------------------------------------
+# TÜRKÇE SESLENDİRME (Microsoft Edge ücretsiz sesleri): canlı, haber spikeri gibi erkek sesi.
+# Instagram seslendirmeyi "özgün katkı" sayıyor (derleme hesap cezasına karşı).
+# ---------------------------------------------------------------------------
+TTS = os.getenv("TTS", "1") == "1"
+TTS_VOICE = os.getenv("TTS_VOICE", "tr-TR-AhmetNeural")
+TTS_RATE = os.getenv("TTS_RATE", "+12%")     # canlı/tempolu
+TTS_PITCH = os.getenv("TTS_PITCH", "+2Hz")
+
+
+def _tts_metin(t):
+    t = re.sub(r"[🔸⚡🔴📌👇📤]", "", str(t))
+    t = t.replace("NeHaberÖzet", "Ne Haber Özet").replace(" TL", " lira").replace("%", "yüzde ")
+    t = re.sub(r"\byüzde (\d)", r"yüzde \1", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _sure(path):
+    import subprocess
+    out = subprocess.run([_ffmpeg(), "-i", path], capture_output=True, text=True).stderr
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", out)
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+
+
+def seslendir(texts):
+    """Her metin için ayrı mp3; [(yol, süre) | None]. edge-tts çalışmazsa None döner (sadece müzik)."""
+    if not TTS:
+        return None
+    import subprocess
+    out = []
+    for i, t in enumerate(texts):
+        p = os.path.join(HERE, f"_tts{i}.mp3")
+        try:
+            subprocess.run([sys.executable, "-m", "edge_tts", "--voice", TTS_VOICE, f"--rate={TTS_RATE}",
+                            f"--pitch={TTS_PITCH}", "--text", _tts_metin(t), "--write-media", p],
+                           check=True, capture_output=True, timeout=60)
+            d = _sure(p)
+            if d <= 0.3:
+                raise RuntimeError("boş ses")
+            out.append((p, d))
+        except Exception as e:
+            print(f"[ses] seslendirme yapılamadı, sadece müzik: {str(e)[:120]}")
+            return None
+    print(f"[ses] {len(out)} parça seslendirildi ({TTS_VOICE})")
+    return out
+
+
 def okuma_suresi(metin, en_az=3.5, en_cok=6.0):
     """Manşeti rahat okuyacak kadar süre (~2.7 kelime/sn + 1.5 sn)."""
     return round(max(en_az, min(en_cok, len(str(metin).split()) / 2.7 + 1.5)), 1)
@@ -1449,6 +1500,11 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
         frames.append(fp)
     texts = list(texts or [])
     durs = [okuma_suresi(texts[i]) if i < len(texts) else 4.0 for i in range(len(cards))] + [2.5]
+    # seslendirme: her kartta o kartın manşeti, sonda takip çağrısı; kart süresi sese göre uzar
+    sesler = seslendir([t for t in texts[:len(cards)]] + ["Haberlerin özeti için Ne Haber Özet'i takip edin."]) \
+        if len(texts) >= len(cards) else None
+    if sesler:
+        durs = [max(d, sd + 0.9) for d, (_, sd) in zip(durs, sesler)]
     fr = 30
     cmd = [_ffmpeg(), "-y", "-loglevel", "error"]
     for f, d in zip(frames, durs):
@@ -1456,6 +1512,9 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
     total = sum(durs) - fade * (len(frames) - 1)
     ain, af = _ses(total)
     cmd += ain
+    if sesler:
+        for p_, _ in sesler:
+            cmd += ["-i", p_]
     fc = []
     for i, d in enumerate(durs):   # hafif yakınlaşma (Ken Burns)
         n = int(d * fr) + 2
@@ -1466,7 +1525,21 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
         ofs += durs[i - 1] - fade
         fc.append(f"{last}[v{i}]xfade=transition=fade:duration={fade}:offset={ofs:.2f}[x{i}]")
         last = f"[x{i}]"
-    fc.append(f"[{len(frames)}:a]{af}[a]")
+    na = len(frames)                       # müzik girişinin sırası
+    if sesler:
+        starts, t0 = [], 0.0
+        for d in durs:
+            starts.append(t0)
+            t0 += d - fade
+        mix = [f"[{na}:a]volume=0.16,aformat=channel_layouts=stereo[m]"]      # müzik alçak (sesin altında)
+        for k, (st, _) in enumerate(zip(starts, sesler)):
+            ms = int((st + (0.45 if k else 0.25)) * 1000)
+            mix.append(f"[{na + 1 + k}:a]aformat=channel_layouts=stereo,volume=1.6,adelay={ms}|{ms}[s{k}]")
+        mix.append("[m]" + "".join(f"[s{k}]" for k in range(len(sesler))) +
+                   f"amix=inputs={len(sesler) + 1}:normalize=0:duration=first,{af}[a]")
+        fc += mix
+    else:
+        fc.append(f"[{na}:a]{af}[a]")
     cmd += ["-filter_complex", ";".join(fc), "-map", last, "-map", "[a]", "-t", f"{total:.2f}",
             "-r", str(fr), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "3M", "-bufsize", "6M", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", out]
@@ -1525,11 +1598,17 @@ def instagram_post(ig):
     return posted
 
 
+def siyaset_sona(cards):
+    """Meta siyasi içeriği takip etmeyenlere önermiyor: Instagram'da ilk kart/Reels açılışı siyaset olmasın."""
+    return sorted(cards, key=lambda m: 1 if m.get("kategori") == "Siyaset" else 0)
+
+
 def instagram_flash(res, tags):
     """Her haber kendi fotoğraflı kartında + son slayt takip çağrısı."""
     k = re.sub(r"\s+", " ", str(res.get("kanca", "") or "")).strip(" .!")
     REEL_HOOK[:] = [k] if 2 <= len(k) <= 40 else []
     cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
+    cards = siyaset_sona(cards)
     slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
     REEL_CARDS[:] = slides[:]
     REEL_TEXTS[:] = [m.get("baslik", "") for m in cards[:8]]
@@ -1557,10 +1636,11 @@ def instagram_daily(res, tags):
     tarih = f"{NOW.day} {brand.AYLAR[NOW.month - 1]}"
     # İLK SLAYT günün en çarpıcı manşeti (sabit kapak akışta durdurmuyor); tarih açıklamada yazıyor
     slides = []
-    for i, m in enumerate(res.get("mansetler", [])[:IG_DAILY_CARDS], 1):
+    mans = siyaset_sona(res.get("mansetler", []))
+    for i, m in enumerate(mans[:IG_DAILY_CARDS], 1):
         slides.append(headline_card(m, 60 + i, brand.IG_SIZE, "jpg"))
     REEL_CARDS[:] = slides[:]
-    REEL_TEXTS[:] = [m.get("baslik", "") for m in res.get("mansetler", [])[:IG_DAILY_CARDS]]
+    REEL_TEXTS[:] = [m.get("baslik", "") for m in mans[:IG_DAILY_CARDS]]
     cats = [(c, l) for c, l in res["ozet"].items() if l]
     room = max(1, 10 - len(slides) - 1)            # Instagram en fazla 10 slayt
     # her kategori kendi slaytında (uzunsa 2 slayta bölünür); sığmazsa kategoriler birleştirilir
@@ -1731,6 +1811,7 @@ def main():
         flat = rank_news(flat, FLASH_ITEMS * 2)       # önce ele, sonra en önemlilerden seçip özetle
         if not flat:
             sys.exit("Haber bulunamadı.")
+        insta.KAYNAK[:] = sorted({x.get("kaynak") for x in flat if x.get("kaynak")})
         res = turkey_first(summarize_flash(flat), "maddeler", "kartlar")
         res["maddeler"] = tamamla(res.get("maddeler", []))
         tweets = build_flash(res["maddeler"][:X_FLASH_ITEMS], clean_tags(res.get("etiketler")))  # X: en önemli 4
@@ -1756,6 +1837,7 @@ def main():
             news = {}
             for x in ranked:
                 news.setdefault(x.pop("_kat", "Karışık"), []).append(x)
+        insta.KAYNAK[:] = sorted({x.get("kaynak") for i in news.values() for x in i if x.get("kaynak")})
         res = turkey_first(summarize_daily(news), None, "mansetler")
         oz = res.get("ozet", {})
         res["ozet"] = {c: [l for l in oz[c] if not _bos_madde(l)] for c in DAILY_ITEMS if oz.get(c)}
