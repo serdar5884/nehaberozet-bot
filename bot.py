@@ -78,6 +78,12 @@ CAT_ICON = {"Gündem": "🇹🇷", "Siyaset": "🏛", "Ekonomi": "💰", "Dünya
 
 MODE = (os.getenv("MODE") or "daily").strip().lower()   # "Kaynak", "Flash" de çalışsın
 PLATFORMS = [x.strip().lower() for x in (os.getenv("PLATFORMS") or "x,instagram").split(",")]
+# X paylaşımları DURDURULDU (1 Aralık 2026: etkileşim/takipçi gelmiyor). Kod ve hesap duruyor;
+# tekrar açmak için GitHub Variables'a X_PAUSED = 0 ekle.
+X_PAUSED = os.getenv("X_PAUSED", "1") == "1"
+if X_PAUSED and "x" in PLATFORMS:
+    PLATFORMS.remove("x")
+    print("[X] X paylaşımları durduruldu (X_PAUSED=1) -> sadece Instagram")
 DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
 LONG_POST = os.getenv("LONG_POST", "1") == "1"
 FLASH_WINDOW_HOURS = int(os.getenv("FLASH_WINDOW_HOURS", "5"))
