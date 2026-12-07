@@ -1,0 +1,8 @@
+# nehaberozet-bot — NeHaberÖzet Instagram haber botu
+- Paylaşım: GitHub Actions (gunluk-haber.yml → bot.py); zamanlama cron-job.org'dan: flaş 10:00, 14:00, 18:00; kategorili günün özeti 22:00 (TR). X paylaşımı durduruldu (kod arşivde, silinmedi); yalnızca Instagram.
+- Dosyalar: bot.py (haber seçimi ve özet), insta.py (Instagram), brand.py (sarı tema, HANDLE), rapor.py (haftalık rapor), gecmis.json (tekrar önleme).
+- İçerik: Türk ajansları (AA, İHA, DHA, ANKA); ağırlık Türkiye haberleri; akaryakıt zam/indirim haberi her zaman öncelikli; önemsiz haber elenir.
+- Görsel kuralları: Türkiye haberinde yabancı ülke fotoğrafı yok; açık giyimli kadın fotoğrafı yok; Türkiye para haberinde TL, seçim haberinde Türk sandığı; Wikimedia Commons ve ücretsiz stok foto, ajans fotoğrafı yok.
+- Reels: canlı konuşan Türkçe erkek sesi; müzik Pixabay (nastelbom).
+- Güvenlik: anahtarlar yalnızca GitHub Secrets'ta; sohbete token yazılmaz; başka hesaplara otomatik yorum yok.
+- Actions: dispatch'ten sonra bekleme döngüsü yok; sonucu kısa bir sorguyla sonra kontrol et.
