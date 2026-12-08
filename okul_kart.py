@@ -1,8 +1,9 @@
 """Okul tatili paylaşımı — NeHaberÖzet tasarımı (sarı tema) + Instagram.
 
-Gönderi (carousel): 1) kapak: "YARIN 12 İLDE OKULLAR TATİL!" (il adı yok, merak uyandırır)
+Reels (ana gönderi): 1) kapak: "YARIN 12 İLDE OKULLAR TATİL!" (il adı yok, merak uyandırır)
                     2..) tatil olan il / ilçe listesi   son) takip çağrısı
-Hikâye: kapak kartı 9:16 çerçevede.
+  Haber Reels'leriyle aynı: canlı Türkçe erkek sesi her kartı okur, altta "Breaking News" müziği.
+Hikâye: kapak kartı 9:16 çerçevede. Reels olmazsa yedek olarak kaydırmalı gönderi atılır.
 """
 import math
 import os
@@ -164,9 +165,27 @@ def aciklama(gun_adi, tarih_yazi, iller, n, tas, guncelleme):
     return govde
 
 
+def _okunus(maddeler):
+    """Liste sayfasının seslendirme metni."""
+    out = []
+    for m in maddeler:
+        il, ne = m.split(": ", 1)
+        if ne.startswith("il genelinde"):
+            out.append(f"{il} il genelinde.")
+        elif ne.startswith("okullar açık"):
+            out.append(f"{il}: okullar açık, yalnızca taşımalı eğitime ara verildi.")
+        elif ne.startswith("bazı"):
+            out.append(f"{il}, bazı ilçelerde.")
+        else:
+            out.append(f"{il}: {ne}.")
+    return " ".join(out)
+
+
 def nehaber_paylas(gun, iller, simdi, cikti, guncelleme=False):
-    """Kartları üretir ve Instagram'da paylaşır. Başarılıysa True (DRY_RUN'da kart üretip True döner)."""
+    """Kartları ve Reels'i üretir, Instagram'da paylaşır. Başarılıysa True (DRY_RUN'da üretip True döner)."""
+    os.environ.setdefault("MODE", "flash")  # Reels müziği: "Breaking News"
     import insta
+    import bot
     os.makedirs(cikti, exist_ok=True)
     iller = sorted(iller, key=tr_sira)
     gun_adi = "Bugün" if gun == simdi.date() else "Yarın"
@@ -177,31 +196,52 @@ def nehaber_paylas(gun, iller, simdi, cikti, guncelleme=False):
     on = os.path.join(cikti, f"okul_{gun:%Y%m%d}_{simdi:%H%M}")
     gorseller = [on + "_1.jpg"]
     kapak(gorseller[0], gun_adi, tarih_yazi, n, kismi, len(tas), guncelleme)
-    sayfalar = _sayfalara_bol([satir(x) for x in iller])
-    for i, s in enumerate(sayfalar[:8], 2):
+    sayfalar = _sayfalara_bol([satir(x) for x in iller])[:8]
+    for i, s in enumerate(sayfalar, 2):
         p = f"{on}_{i}.jpg"
         baslik = "Tatil olan iller" if len(sayfalar) == 1 else f"Tatil olan iller {i - 1}/{len(sayfalar)}"
         brand.make_ig_list_slide(p, baslik, s)
         gorseller.append(p)
-    takip = on + "_takip.jpg"
-    brand.make_ig_follow(takip)
-    gorseller.append(takip)
+    # seslendirme metinleri: kapak + her liste sayfası
+    baslik_ses = (f"{'Güncelleme! ' if guncelleme else 'Son dakika! '}{gun_adi} {tarih_yazi}, "
+                  + (f"{n} ilde okullar tatil!" if n else f"{len(tas)} ilde taşımalı eğitime ara verildi!")
+                  + (" Bazılarında yalnızca belirli ilçelerde." if kismi else "") + " İşte tam liste.")
+    metinler = [baslik_ses] + [_okunus(s) for s in sayfalar]
+    hook = f"{_ust(gun_adi)} {n} İLDE OKULLAR TATİL!" if n else f"{_ust(gun_adi)} TAŞIMALI EĞİTİME ARA!"
+    reel = on + ".mp4"
+    try:
+        bot.REEL_HOOK[:] = [hook]
+        bot.make_reel(gorseller, reel, "OKUL TATİLİ", texts=metinler)
+        print("Reels hazır:", reel)
+    except Exception as e:
+        print("⚠️ Reels üretilemedi:", str(e)[:300])
+        reel = None
     hikaye = brand.make_story_frame(gorseller[0], on + "_hikaye.jpg", top_text="OKUL TATİLİ",
                                     bottom_text="Tam liste sayfamızda · " + brand.HANDLE)
     cap = aciklama(gun_adi, tarih_yazi, iller, n, tas, guncelleme)
-    print("---- Okul tatili gönderisi ----\n" + cap + "\n" + "\n".join(gorseller))
+    print("---- Okul tatili Reels açıklaması ----\n" + cap)
     if DRY_RUN:
         return True
     if not insta.enabled():
         print("Instagram ayarları eksik, paylaşılamadı")
         return False
-    try:
-        insta.publish_carousel(gorseller, cap)
-    except Exception as e:
-        print("⚠️ Okul tatili gönderisi paylaşılamadı:", str(e)[:300])
-        return False
+    paylasildi = False
+    if reel:
+        try:
+            insta.publish_reel(reel, cap, cover_path=gorseller[0])
+            paylasildi = True
+        except Exception as e:
+            print("⚠️ Reels paylaşılamadı, kaydırmalı gönderi deneniyor:", str(e)[:300])
+    if not paylasildi:
+        takip = on + "_takip.jpg"
+        brand.make_ig_follow(takip)
+        try:
+            insta.publish_carousel(gorseller + [takip], cap)
+        except Exception as e:
+            print("⚠️ Okul tatili paylaşılamadı:", str(e)[:300])
+            return False
     try:
         insta.publish_story(hikaye)
-    except Exception as e:  # hikâye olmasa da gönderi paylaşıldı sayılır
+    except Exception as e:  # hikâye olmasa da paylaşım yapıldı sayılır
         print("Hikâye paylaşılamadı:", str(e)[:200])
     return True
