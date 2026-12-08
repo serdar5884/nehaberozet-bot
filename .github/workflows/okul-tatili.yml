@@ -1,0 +1,72 @@
+name: Okul Tatili (kar tatili)
+
+# Kış aylarında (Kasım-Mart) her akşam 18:00-01:00 (TR) arası 20 dakikada bir tarar.
+# Kesinleşen ve Claude'un internette teyit ettiği iller NeHaberÖzet tasarımıyla hemen paylaşılır.
+on:
+  schedule:
+    - cron: "*/20 15-21 * 11,12,1,2,3 *"   # UTC 15:00-21:59 = TR 18:00-00:59
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = sadece test (paylaşma), 0 = paylaş"
+        default: "1"
+      zorla:
+        description: "1 = saat/mevsim kontrolünü atla (deneme)"
+        default: "0"
+      demo:
+        description: "1 = örnek illerle kart üret (tarama yok)"
+        default: "0"
+
+concurrency:
+  group: okul-tatili
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  okul:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q Pillow requests
+      - name: Okul tatili durumunu yükle
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            okul_durum.json
+            valilik_hesaplar.json
+          key: okul-${{ github.run_id }}
+          restore-keys: okul-
+      - name: Tara, teyit et, paylaş
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          OKUL_ZORLA: ${{ github.event.inputs.zorla || '0' }}
+        run: python -u okul_tatil.py ${{ github.event.inputs.demo == '1' && '--demo' || '' }}
+      - name: Okul tatili durumunu kaydet
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            okul_durum.json
+            valilik_hesaplar.json
+          key: okul-${{ github.run_id }}
+      - name: Deneme kartlarını sakla
+        if: always() && github.event.inputs.dry_run == '1'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: okul-kartlari
+          path: _okul/*.jpg
+          if-no-files-found: ignore
+          retention-days: 3

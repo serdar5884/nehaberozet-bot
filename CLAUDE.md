@@ -6,3 +6,4 @@
 - Reels: canlı konuşan Türkçe erkek sesi; müzik Pixabay (nastelbom).
 - Güvenlik: anahtarlar yalnızca GitHub Secrets'ta; sohbete token yazılmaz; başka hesaplara otomatik yorum yok.
 - Actions: dispatch'ten sonra bekleme döngüsü yok; sonucu kısa bir sorguyla sonra kontrol et.
+- Okul tatili: okul-tatili.yml → okul_tatil.py (tarama + Claude teyidi, bugunhavanasil'den uyarlandı) + okul_kart.py (sarı tasarım, IG carousel + hikâye); kış ayları 18:00-01:00, 20 dk'da bir; elle düzeltmeler bugunhavanasil/okul_elle.json'dan okunur; teyit edilmeyen il paylaşılmaz.
