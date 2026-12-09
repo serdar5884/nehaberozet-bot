@@ -841,7 +841,14 @@ CLUB_WORDS = ("galatasaray", "fenerbahce", "fenerbahçe", "besiktas", "beşikta�
               "arsenal", "manchester", "bayern", "dortmund", "psg", "milan", "inter", "ajax", "benfica", "porto",
               "celtic", "napoli", "atletico", "tottenham", "club", "fc", "kit", "fans", "supporters", "ultras")
 UNIFORM_WORDS = ("police", "policeman", "cop", "officer", "army", "soldier", "military", "firefighter",
-                 "fireman", "flag", "license plate", "patrol")
+                 "fireman", "flag", "license plate", "patrol", "firefighters", "firemen", "fire brigade",
+                 "fire department", "fire service", "rescuer", "rescuers", "rescue team", "rescue workers",
+                 "helmet", "helmets", "emergency services", "carabinieri", "vigili", "pompieri", "uniform",
+                 "paramedic", "paramedics")
+# Türkiye'deki ciddi olaylarda (çökme, yangın, deprem, kaza) insanlı stok fotoğraf hep yabancı görünüyor
+# (ör. Bayrampaşa haberinde İtalyan itfaiyeciler) -> sadece insansız fotoğraf (enkaz, alev, araç...)
+PEOPLE_WORDS = ("people", "person", "man", "men", "woman", "women", "worker", "workers", "team", "crowd",
+                "rescue", "volunteer", "volunteers", "boy", "girl", "child", "children", "human")
 
 
 # Hiçbir haberde kullanılmayacak içerik: domuz, alkol, açık giyim / müstehcenlik
@@ -992,6 +999,9 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
                             and (not serious or _has(h, SERIOUS_WORDS) or _relevant(h, q, strict=True)))
         choice = None
         if turkiye:
+            if serious:   # Türkiye'deki ciddi olay: üniformalı / insanlı fotoğraf hiç seçilmez
+                rel0 = rel
+                rel = lambda h, q: rel0(h, q) and not _has(h, UNIFORM_WORDS + PEOPLE_WORDS)
             hits = [h for h in _pixabay(query) if rel(h, query) and not _has(h, FOREIGN_WORDS)]
             choice = _pick([h for h in hits if _has(h, TR_WORDS)])          # 1) Türkiye etiketli
             if not choice:                                                  # 2) ülkesiz, üniformasız
@@ -1004,7 +1014,8 @@ def stock_photo(query, idx, turkiye=False, fallback="", must="", serious=False):
             if not choice and fallback:                                     # 3) nötr yedek
                 print(f"[foto] uygun fotoğraf yok -> yedek arama: '{fallback}'")
                 choice = _pick([h for h in _pixabay(fallback) if _relevant(h, fallback, strict=True)
-                                and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS + FOREIGN_LOOK_WORDS + bad)])
+                                and not _has(h, FOREIGN_WORDS + UNIFORM_WORDS + FOREIGN_LOOK_WORDS + bad
+                                             + (PEOPLE_WORDS if serious else ()))])
         else:
             choice = _pick([h for h in _pixabay(query) if rel(h, query)])
             if not choice and fallback:
@@ -1288,6 +1299,28 @@ def local_photo(m, idx):
 
 
 _PHOTO_CACHE = {}
+_TR_YERLER = None
+# başlıkta bu olaylar varsa haber "ciddi" sayılır (Claude işaretlemese de): insanlı/üniformalı stok foto yok
+OLAY = re.compile(r"(çök|yangın|deprem|patlama|kaza|sel |selde|heyelan|enkaz|göçük|yıkıl|alev|kurtarma|yaralı)", re.I)
+
+
+def turkiye_mi(m):
+    """Claude 'turkiye' işaretlemese de başlıkta Türkiye'den il/ilçe adı geçiyorsa (Bayrampaşa, Kadıköy...)
+    haber Türkiye haberidir -> yabancı görünümlü fotoğraf seçilmez."""
+    global _TR_YERLER
+    if m.get("turkiye"):
+        return True
+    if _TR_YERLER is None:
+        try:
+            from okul_yardim import PLAKA
+            ilce = json.load(open(os.path.join(HERE, "ilceler.json"), encoding="utf-8"))
+            ad = set(PLAKA[1:]) | {x for d in ilce.values() for x in d if len(x) >= 5 and x != "Merkez"}
+        except Exception:
+            ad = set()
+        _TR_YERLER = {_fold(x) for x in ad} | {"turkiye", "tbmm", "istanbul", "ankara", "izmir"}
+    b = " " + re.sub(r"[^a-z0-9 ]", " ", _fold(m.get("baslik", ""))) + " "
+    return any(re.search(rf" {re.escape(y)}(da|de|ta|te|ın|in|un|ün|dan|den|tan|ten|a|e|ya|ye|nin|nın)? ", b)
+               or f" {y} " in b for y in _TR_YERLER)
 OLUM = re.compile(r"(şehit|hayatını kaybett|öldü|ölü |ölümü|ölümlü|can verdi|cenaze|toprağa veril|yaşamını yitir|"
                   r"cansız beden|vefat)", re.I)
 
@@ -1352,9 +1385,9 @@ def _photo_for(m, idx):
             print("[foto] ölüm/şehit haberi: stok fotoğraf yerine sade kart")
             _PHOTO_CACHE[key] = (None, None, True)
         else:
-            _PHOTO_CACHE[key] = (stock_photo(m.get("gorsel", ""), idx, bool(m.get("turkiye")),
+            _PHOTO_CACHE[key] = (stock_photo(m.get("gorsel", ""), idx, turkiye_mi(m),
                                              m.get("gorsel_yedek", ""), m.get("gorsel_ana", ""),
-                                             bool(m.get("ciddi"))),
+                                             bool(m.get("ciddi")) or bool(OLAY.search(m.get("baslik", "")))),
                                  None, True)
     return _PHOTO_CACHE[key]
 
@@ -1606,6 +1639,26 @@ def instagram_post(ig):
     return posted
 
 
+def _kok(t):
+    return {w[:5] for w in re.findall(r"[a-z0-9]+", _fold(t)) if len(w) >= 4}
+
+
+def kanca_uydur(cards, hook):
+    """Reels'in büyük kancası ile ilk kart AYNI haber olmalı ("BENZİNE ZAM GELDİ" + çökme haberi olmasın).
+    Kancaya en çok benzeyen kart başa alınır (siyaset değilse); bulunamazsa kanca ilk kartın başlığı olur."""
+    if not cards:
+        return cards, []
+    if hook:
+        hk = _kok(hook)
+        puan = [len(hk & _kok(m.get("baslik", ""))) for m in cards]
+        en = max(range(len(cards)), key=lambda i: puan[i])
+        if puan[en] >= 1 and (cards[en].get("kategori") != "Siyaset" or en == 0):
+            return [cards[en]] + cards[:en] + cards[en + 1:], [hook]
+        print(f"[reels] kanca '{hook}' kartlarla eşleşmedi -> ilk kartın başlığı kullanılıyor")
+    b = re.sub(r"\s+", " ", str(cards[0].get("baslik", ""))).strip(" .!")
+    return cards, ([b] if 2 <= len(b) <= 40 else [])
+
+
 def siyaset_sona(cards):
     """Meta siyasi içeriği takip etmeyenlere önermiyor: Instagram'da ilk kart/Reels açılışı siyaset olmasın."""
     return sorted(cards, key=lambda m: 1 if m.get("kategori") == "Siyaset" else 0)
@@ -1617,6 +1670,7 @@ def instagram_flash(res, tags):
     REEL_HOOK[:] = [k] if 2 <= len(k) <= 40 else []
     cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
     cards = siyaset_sona(cards)
+    cards, REEL_HOOK[:] = kanca_uydur(cards, REEL_HOOK[0] if REEL_HOOK else "")
     slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
     REEL_CARDS[:] = slides[:]
     REEL_TEXTS[:] = [m.get("baslik", "") for m in cards[:8]]
@@ -1645,6 +1699,7 @@ def instagram_daily(res, tags):
     # İLK SLAYT günün en çarpıcı manşeti (sabit kapak akışta durdurmuyor); tarih açıklamada yazıyor
     slides = []
     mans = siyaset_sona(res.get("mansetler", []))
+    mans, REEL_HOOK[:] = kanca_uydur(mans, REEL_HOOK[0] if REEL_HOOK else "")
     for i, m in enumerate(mans[:IG_DAILY_CARDS], 1):
         slides.append(headline_card(m, 60 + i, brand.IG_SIZE, "jpg"))
     REEL_CARDS[:] = slides[:]
@@ -1769,7 +1824,8 @@ def instagram_weekly(res, tags, rng):
     """5 fotoğraflı manşet + numaralı 10 haber listesi + takip slaytı; ayrıca manşet Reels'i."""
     k = re.sub(r"\s+", " ", str(res.get("kanca", "") or "")).strip(" .!")
     REEL_HOOK[:] = [k] if 2 <= len(k) <= 40 else []
-    cards = res.get("kartlar", [])[:5]
+    cards, REEL_HOOK[:] = kanca_uydur(res.get("kartlar", []), REEL_HOOK[0] if REEL_HOOK else "")
+    cards = cards[:5]
     slides = [headline_card(m, 70 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards)]
     REEL_CARDS[:] = slides[:]
     REEL_TEXTS[:] = [m.get("baslik", "") for m in cards]
