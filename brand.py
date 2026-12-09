@@ -448,7 +448,7 @@ def make_ig_sections_slide(path, sections, page=None):
 STORY_SIZE = (1080, 1920)
 
 
-def make_story_frame(card_path, path, top_text="", bottom_text="", hook=""):
+def make_story_frame(card_path, path, top_text="", bottom_text="", hook="", detail=""):
     """9:16 kare. Uzun ekranlı telefonlarda (20:9) Instagram videoyu ekranı dolduracak kadar büyütüp
     yanlardan ~%12 kırpıyor; bu yüzden kart ve yazılar ortadaki GÜVENLİ ALANDA (yanlardan 150 px içeride)."""
     W, H = STORY_SIZE
@@ -489,5 +489,61 @@ def make_story_frame(card_path, path, top_text="", bottom_text="", hook=""):
         f = font("ExtraBold", 38)
         tw = d.textlength(bottom_text, font=f)
         d.text(((W - tw) / 2, y + ch + 36), bottom_text, font=f, fill=BG)
+    if detail:   # kartın altında: haberin detayı açıklamada (aşağı ok ile)
+        _detay_hap(d, W, y + ch + (100 if bottom_text else 40), detail)
+    img.save(path, "JPEG", quality=92)
+    return path
+
+
+def _asagi_ok(d, cx, cy, s, fill):
+    """Çizilmiş aşağı ok (fontta ok işareti yok)."""
+    d.rectangle([cx - s * 0.16, cy - s / 2, cx + s * 0.16, cy + s * 0.05], fill=fill)
+    d.polygon([(cx - s / 2, cy), (cx + s / 2, cy), (cx, cy + s / 2)], fill=fill)
+
+
+def _detay_hap(d, W, y, text):
+    f = font("Black", 40)
+    t = text.replace("i", "İ").replace("ı", "I").upper()
+    tw = d.textlength(t, font=f)
+    ok = 34
+    w = tw + 22 + ok
+    x0 = (W - w) / 2
+    d.rounded_rectangle([x0 - 36, y, x0 + w + 36, y + 76], 38, fill=ACCENT)
+    d.text((x0, y + 13), t, font=f, fill=WHITE)
+    _asagi_ok(d, x0 + tw + 22 + ok / 2, y + 36, ok, WHITE)
+
+
+def make_reel_end(path, line1="HABERLERİN DETAYLARI", line2="AÇIKLAMADA"):
+    """Reels'in son karesi (9:16): 'Haberlerin detayları açıklamada' + aşağı ok + takip çağrısı."""
+    W, H = STORY_SIZE
+    img = Image.new("RGB", (W, H), INK)
+    d = ImageDraw.Draw(img)
+    b = bubble(300, fill=BG, line=INK, dot=ACCENT)
+    img.paste(b, ((W - 300) // 2, 290), b)
+
+    def center(text, y, f, fill):
+        d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=fill)
+
+    def sigdir(text, start, max_w=W - 320):
+        s = start
+        while s > 40 and d.textlength(text, font=font("Black", s)) > max_w:
+            s -= 4
+        return font("Black", s)
+
+    center(line1, 700, sigdir(line1, 92), WHITE)
+    d.rounded_rectangle([170, 830, W - 170, 990], 50, fill=BG)
+    center(line2, 852, sigdir(line2, 110, W - 400), INK)
+    for k in range(3):   # aşağı bakan oklar: açıklamaya in
+        _asagi_ok(d, W / 2, 1080 + k * 70, 60, ACCENT if k == 1 else BG)
+    f = font("Black", 64)
+    x = (W - sum(d.textlength(p, font=f) for p in ("Ne", "Haber", "Özet"))) / 2
+    for p, c in [("Ne", ACCENT), ("Haber", BG), ("Özet", ACCENT)]:
+        d.text((x, 1340), p, font=f, fill=c)
+        x += d.textlength(p, font=f)
+    fb = font("Black", 50)
+    t = "TAKİP ET  " + HANDLE
+    w = d.textlength(t, font=fb)
+    d.rounded_rectangle([(W - w) / 2 - 50, 1460, (W + w) / 2 + 50, 1560], 50, fill=BG)
+    center(t, 1477, fb, INK)
     img.save(path, "JPEG", quality=92)
     return path

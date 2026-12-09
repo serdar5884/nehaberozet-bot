@@ -1494,20 +1494,19 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
     """Haber kartlarından müzikli dikey Reels (Kabul Kapısı'ndaki gibi): her kart hafif yakınlaşır,
     okuma süresi kadar ekranda kalır, kartlar arası yumuşak geçiş. ffmpeg + sessiz değil, fon müziği."""
     import subprocess
-    follow = os.path.join(HERE, "_ig_takip.jpg")
-    if not os.path.exists(follow):
-        brand.make_ig_follow(follow)
     frames = []
-    for i, c in enumerate(cards + [follow]):
+    for i, c in enumerate(cards):
         fp = os.path.join(HERE, f"_reel{i}.jpg")
-        brand.make_story_frame(c, fp, top_text if c != follow else "",
-                               f"{i + 1}/{len(cards)}" if c != follow else "",
-                               hook=REEL_HOOK[0] if (i == 0 and REEL_HOOK) else "")
+        brand.make_story_frame(c, fp, top_text, f"{i + 1}/{len(cards)}",
+                               hook=REEL_HOOK[0] if (i == 0 and REEL_HOOK) else "",
+                               detail=REEL_DETAY)
         frames.append(fp)
+    # son kare: "Haberlerin detayları açıklamada" + takip (yazılı ve sesli)
+    frames.append(brand.make_reel_end(os.path.join(HERE, f"_reel{len(cards)}.jpg"), *REEL_SON))
     texts = list(texts or [])
-    durs = [okuma_suresi(texts[i]) if i < len(texts) else 4.0 for i in range(len(cards))] + [2.5]
-    # seslendirme: her kartta o kartın manşeti, sonda takip çağrısı; kart süresi sese göre uzar
-    sesler = seslendir([t for t in texts[:len(cards)]] + ["Haberlerin özeti için Ne Haber Özet'i takip edin."]) \
+    durs = [okuma_suresi(texts[i]) if i < len(texts) else 4.0 for i in range(len(cards))] + [3.5]
+    # seslendirme: her kartta o kartın manşeti, sonda "detaylar açıklamada"; kart süresi sese göre uzar
+    sesler = seslendir([t for t in texts[:len(cards)]] + [REEL_SON_SES]) \
         if len(texts) >= len(cards) else None
     if sesler:
         durs = [max(d, sd + 0.9) for d, (_, sd) in zip(durs, sesler)]
@@ -1555,6 +1554,9 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
 
 REEL_TEXTS = []    # Reels'te her kartın okuma süresi için manşetler
 REEL_HOOK = []     # Reels'in ilk karesindeki büyük kanca metni
+REEL_DETAY = "Detaylar açıklamada"          # her kartın altındaki çağrı
+REEL_SON = ("HABERLERİN DETAYLARI", "AÇIKLAMADA")
+REEL_SON_SES = "Haberlerin detayları açıklamada. Gündemi kaçırmamak için Ne Haber Özet'i takip edin."
 REELS_MAIN = os.getenv("REELS_MAIN", "flash").split(",")   # bu modlarda ana gönderi Reels olur
 
 
