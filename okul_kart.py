@@ -226,12 +226,19 @@ def nehaber_paylas(gun, iller, simdi, cikti, guncelleme=False):
         print("Instagram ayarları eksik, paylaşılamadı")
         return False
     paylasildi = False
-    if reel:
-        try:
-            insta.publish_reel(reel, cap, cover_path=gorseller[0])
-            paylasildi = True
-        except Exception as e:
-            print("⚠️ Reels paylaşılamadı, kaydırmalı gönderi deneniyor:", str(e)[:300])
+    if reel:   # Instagram bazen videoyu ilk denemede işleyemiyor (ProcessingFailed): 3 kez dene
+        import time
+        for deneme in range(1, 4):
+            try:
+                insta.publish_reel(os.path.abspath(reel), cap, cover_path=os.path.abspath(gorseller[0]))
+                paylasildi = True
+                break
+            except Exception as e:
+                print(f"⚠️ Reels denemesi {deneme}/3 olmadı:", str(e)[:300])
+                if deneme < 3:
+                    time.sleep(45)
+        if not paylasildi:
+            print("⚠️ Reels 3 denemede paylaşılamadı, kaydırmalı gönderi atılıyor")
     if not paylasildi:
         takip = on + "_takip.jpg"
         brand.make_ig_follow(takip)

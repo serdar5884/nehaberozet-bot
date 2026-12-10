@@ -1,6 +1,7 @@
 name: Okul Tatili (kar tatili)
 
-# Kış aylarında (Kasım-Mart) her akşam 18:00-01:00 (TR) arası 20 dakikada bir tarar.
+# Kış aylarında (Kasım-Mart) her akşam 18:00-01:00 (TR) arası tarar; karar açıklandığı AKŞAM paylaşılır.
+# Asıl tetikleyici cron-job.org (15 dk'da bir). GitHub'ın kendi zamanlayıcısı saatlerce gecikebildiği için yalnızca yedek.
 # Kesinleşen ve Claude'un internette teyit ettiği iller NeHaberÖzet tasarımıyla hemen paylaşılır.
 on:
   schedule:
@@ -9,7 +10,7 @@ on:
     inputs:
       dry_run:
         description: "1 = sadece test (paylaşma), 0 = paylaş"
-        default: "1"
+        default: "0"
       zorla:
         description: "1 = saat/mevsim kontrolünü atla (deneme)"
         default: "0"
