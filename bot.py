@@ -1777,12 +1777,84 @@ def week_range(days):
             else f"{d0.day} {brand.AYLAR[d0.month - 1]} - {d1.day} {a1}")
 
 
+GUN_ADLARI = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+
+def _tarih_adi(d):
+    """2026-12-11 -> '11 Aralık Cuma'"""
+    return f"{d.day} {brand.AYLAR[d.month - 1]} {GUN_ADLARI[d.weekday()]}"
+
+
+# Haftalık özette eski haber "yarın okullar kapalı" gibi bugünmüş gibi okunmasın.
+GORELI_ZAMAN = re.compile(
+    r"\b(yarın|yarından|yarınki|bugün|bugünden|bugünkü|dün|dünkü|bu akşam|bu gece|bu sabah|"
+    r"bu öğle(?:den sonra)?|bu hafta ?sonu)\b", re.I)
+
+
+def _goreli_alanlar(res):
+    """Göreli zaman ifadesi kalan alanların listesi: [(yol, metin), ...]"""
+    bul = []
+    for i, x in enumerate(res.get("maddeler", []) or []):
+        if GORELI_ZAMAN.search(str(x)):
+            bul.append((f"maddeler[{i}]", x))
+    for i, k in enumerate(res.get("kartlar", []) or []):
+        for alan in ("baslik", "etki"):
+            if GORELI_ZAMAN.search(str(k.get(alan, "") or "")):
+                bul.append((f"kartlar[{i}].{alan}", k.get(alan)))
+    return bul
+
+
+def tarihle_duzelt(res, days):
+    """Son kontrol: göreli zaman kalan maddeleri Claude'a gerçek tarihle, geçmiş zamanla yeniden yazdırır.
+    Yine kalırsa: madde/başlıktan göreli kelime atılır, rozet (etki) kaldırılır (yanlış anlaşılmasın)."""
+    bul = _goreli_alanlar(res)
+    if not bul:
+        return res
+    print(f"[hafta] göreli zaman ifadesi bulundu, tarihle yeniden yazılıyor: {bul}")
+    takvim = [{"gun": _tarih_adi(datetime.fromisoformat(d["tarih"])),
+               "o_gunun_yarini": _tarih_adi(datetime.fromisoformat(d["tarih"]) + timedelta(days=1)),
+               "mansetler": d.get("mansetler", [])} for d in days]
+    prompt = f"""Aşağıdaki haftalık özet metinlerinde "yarın, bugün, dün, bu akşam, bu gece" gibi göreli zaman
+ifadeleri var. Bu özet {_tarih_adi(NOW)} günü yayımlanacak; haberler GEÇMİŞ günlere ait. Her metni,
+haberin hangi gün yayımlandığını aşağıdaki takvimden bularak GERÇEK TARİHLE ve GEÇMİŞ ZAMANLA yeniden yaz.
+Örnek: 10 Aralık'ta "Ankara'da yarın okullar tatil" -> "Ankara'da 11 Aralık'ta kar nedeniyle okullar tatil oldu".
+Rozet (etki) metni en fazla 45 karakter olsun, ör. "11 Aralık'ta okullar kapalıydı". Uzunluk sınırlarını koru,
+anlamı ve rakamları değiştirme, yeni bilgi ekleme. Tarihi takvimden bulamıyorsan göreli kelimeyi sadece sil.
+SADECE JSON döndür: {{"duzeltmeler": {{"<alan>": "<yeni metin>", ...}}}}
+
+Takvim: {json.dumps(takvim, ensure_ascii=False)}
+Düzeltilecek alanlar: {json.dumps(dict(bul), ensure_ascii=False)}"""
+    try:
+        yeni = (ask_claude(prompt) or {}).get("duzeltmeler", {}) or {}
+    except Exception as e:
+        print(f"[hafta] tarih düzeltmesi alınamadı: {e}")
+        yeni = {}
+    for yol, eski in bul:
+        metin = str(yeni.get(yol) or eski)
+        if GORELI_ZAMAN.search(metin):                       # son çare
+            metin = "" if yol.endswith(".etki") else re.sub(r"\s{2,}", " ", GORELI_ZAMAN.sub("", metin)).strip()
+            print(f"[hafta] {yol}: göreli ifade silindi -> {metin!r}")
+        m = re.match(r"(maddeler|kartlar)\[(\d+)\](?:\.(\w+))?", yol)
+        if m.group(1) == "maddeler":
+            res["maddeler"][int(m.group(2))] = metin
+        else:
+            res["kartlar"][int(m.group(2))][m.group(3)] = metin
+    return res
+
+
 def summarize_weekly(days):
-    arsiv = [{"gun": d["tarih"], "mansetler": d.get("mansetler", []), "ozet": d.get("ozet", {})} for d in days]
+    arsiv = [{"gun": _tarih_adi(datetime.fromisoformat(d["tarih"])),
+              "o_gunun_yarini": _tarih_adi(datetime.fromisoformat(d["tarih"]) + timedelta(days=1)),
+              "mansetler": d.get("mansetler", []), "ozet": d.get("ozet", {})} for d in days]
     prompt = f"""Aşağıda bu haftanın her gününün haber özeti var. Haftanın EN ÖNEMLİ {WEEKLY_ITEMS} haberini seç:
 Türkiye'deki okurun hayatını en çok etkileyen, en çok konuşulan, haftaya damga vuran gelişmeler.
 Aynı olayın günler içindeki gelişmelerini TEK maddede birleştir (son durumu yaz). Önce Türkiye haberleri.
 Her madde en fazla 120 karakter, tek kısa cümle, manşet dili, rakam varsa yaz. Sadece verilen bilgiyi kullan.
+TARİH KURALI (çok önemli): Bu özet {_tarih_adi(NOW)} günü yayımlanıyor; arşivdeki haberler GEÇMİŞ günlere ait ve
+o günün diline göre yazılmış. "Yarın, bugün, dün, bu akşam, bu gece, hafta sonu" gibi göreli zaman ifadelerini
+ASLA kullanma (maddelerde, kart başlıklarında ve "etki" rozetinde). Haberin geldiği günü ("gun") esas alıp gerçek
+tarihi yaz ("yarın" = "o_gunun_yarini") ve geçmiş zaman kullan. Örnek: 10 Aralık arşivindeki "Ankara'da yarın
+okullar tatil" -> "Ankara'da 11 Aralık'ta kar nedeniyle okullar tatil oldu"; rozet: "11 Aralık'ta okullar kapalıydı".
 {ONEM_OLCUTU}
 İlk 5 haber için görsel kart bilgisi ver: en fazla 70 karakterlik manşet, kategori
 (Gündem/Siyaset/Ekonomi/Dünya/Teknoloji/Spor) ve görsel bilgisi (aşağıdaki GÖRSEL KURALLARI'na göre).
@@ -1865,7 +1937,7 @@ def main():
         if not days:
             sys.exit("Haftalık arşiv boş (gün özetleri birikince çalışır).")
         rng = week_range(days)
-        res = turkey_first(summarize_weekly(days), "maddeler", "kartlar")
+        res = tarihle_duzelt(turkey_first(summarize_weekly(days), "maddeler", "kartlar"), days)
         tweets = build_weekly(res.get("maddeler", [])[:WEEKLY_ITEMS], rng, clean_tags(res.get("etiketler")))
         if res.get("kartlar"):
             images.append(headline_card(res["kartlar"][0], 0, (1200, 675)))
