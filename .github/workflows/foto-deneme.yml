@@ -3,7 +3,7 @@ on:
   push:
     branches: [gercek-foto-deneme]
 permissions:
-  contents: read
+  contents: write   # yalnızca örnek kartları gercek-foto-cikti dalına koyar
 concurrency: foto-deneme
 jobs:
   dene:
@@ -20,6 +20,7 @@ jobs:
           DRY_RUN: "1"
           MODE: flash
         run: python deneme/foto_deneme.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: kartlar, path: cikti, retention-days: 3}
+      - if: always()
+        run: |
+          cd cikti && git init -q -b gercek-foto-cikti && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Örnek kartlar"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" gercek-foto-cikti
