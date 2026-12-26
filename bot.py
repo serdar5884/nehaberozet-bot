@@ -1249,8 +1249,8 @@ def _varlik(ad, turkiye):
                 continue
             if ids("P31") & VARLIK_DISI or not (c.get("P18") or c.get("P373")):
                 continue
-            if ids("P31") & {"Q6256", "Q3624078"}:      # ülke: habere bağlı bir görüntü vermez
-                continue
+            if ids("P31") & {"Q6256", "Q3624078"}:      # ülke: habere bağlı bir görüntü vermez; aynı adlı
+                return None                             # başka yere de geçilmez (Küba -> Portekiz'deki Cuba)
             if turkiye and ids("P17") and "Q43" not in ids("P17"):
                 continue
             # yerleşim mi? (Wikidata açıklamasından) kurum/yapı/araç fotoğrafı şehir manzarasından önce gelir
