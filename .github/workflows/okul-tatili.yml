@@ -1,11 +1,13 @@
 name: Okul Tatili (kar tatili)
 
 # Kış aylarında (Kasım-Mart) her akşam 18:00-01:00 (TR) arası tarar; karar açıklandığı AKŞAM paylaşılır.
-# Asıl tetikleyici cron-job.org (15 dk'da bir). GitHub'ın kendi zamanlayıcısı saatlerce gecikebildiği için yalnızca yedek.
+# Asıl tetikleyici cron-job.org (15 dk'da bir), ama GitHub dakikası bitmesin diye her 4 tetiklemeden yalnızca 1'i
+# tarar: SAATTE BİR. Atlananlar makine açmaz, dakika harcamaz (aşağıdaki "if"; çalışma numarası 4'e bölününce kalan 2).
+# cron-job.org'daki aralık değişirse o "if" de değişmeli. GitHub'ın kendi zamanlayıcısı gecikebildiği için yalnızca yedek.
 # Kesinleşen ve Claude'un internette teyit ettiği iller NeHaberÖzet tasarımıyla hemen paylaşılır.
 on:
   schedule:
-    - cron: "*/20 15-21 * 11,12,1,2,3 *"   # UTC 15:00-21:59 = TR 18:00-00:59
+    - cron: "30 15-21 * 11,12,1,2,3 *"   # UTC 15:00-21:59 = TR 18:00-00:59
   workflow_dispatch:
     inputs:
       dry_run:
@@ -27,6 +29,18 @@ permissions:
 
 jobs:
   okul:
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.dry_run == '1' || inputs.zorla == '1' || inputs.demo == '1' ||
+      endsWith(github.run_number, '02') || endsWith(github.run_number, '06') || endsWith(github.run_number, '10') ||
+      endsWith(github.run_number, '14') || endsWith(github.run_number, '18') || endsWith(github.run_number, '22') ||
+      endsWith(github.run_number, '26') || endsWith(github.run_number, '30') || endsWith(github.run_number, '34') ||
+      endsWith(github.run_number, '38') || endsWith(github.run_number, '42') || endsWith(github.run_number, '46') ||
+      endsWith(github.run_number, '50') || endsWith(github.run_number, '54') || endsWith(github.run_number, '58') ||
+      endsWith(github.run_number, '62') || endsWith(github.run_number, '66') || endsWith(github.run_number, '70') ||
+      endsWith(github.run_number, '74') || endsWith(github.run_number, '78') || endsWith(github.run_number, '82') ||
+      endsWith(github.run_number, '86') || endsWith(github.run_number, '90') || endsWith(github.run_number, '94') ||
+      endsWith(github.run_number, '98')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
