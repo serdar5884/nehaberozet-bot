@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write   # görseller Instagram'a geçici bir dal üzerinden verilir (paylaşımdan sonra silinir)
 
 jobs:
   okul:
@@ -50,6 +50,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
           GH_PAT: ${{ secrets.GH_PAT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
           OKUL_ZORLA: ${{ github.event.inputs.zorla || '0' }}
         run: python -u okul_tatil.py ${{ github.event.inputs.demo == '1' && '--demo' || '' }}

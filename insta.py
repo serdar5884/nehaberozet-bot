@@ -1,18 +1,20 @@
 """
 NeHaberÖzet — Instagram paylaşımı (Instagram API with Instagram Login)
 
-Akış:  slaytlar (JPEG) -> imgbb'ye yükle (herkese açık link, 1 gün sonra silinir)
-       -> Instagram'da carousel kapsayıcısı oluştur -> yayınla
+Akış:  slaytlar (JPEG) -> GitHub'da geçici bir dala yükle (olmazsa imgbb) -> Instagram'da carousel
+       kapsayıcısı oluştur -> yayınla -> geçici dalı sil
 
 Gerekli GitHub Secrets:
   IG_ACCESS_TOKEN   Instagram uzun süreli erişim anahtarı (60 gün geçerli)
-  IMGBB_API_KEY     imgbb.com ücretsiz API anahtarı (görselleri geçici barındırmak için)
 İsteğe bağlı:
+  IMGBB_API_KEY     imgbb.com ücretsiz API anahtarı (GitHub'a yükleme olmazsa yedek)
   GH_PAT            GitHub token'ı (Secrets: Read and write). Varsa bot her gece
                     Instagram anahtarını yeniler ve GitHub'a kaydeder -> 60 gün sorunu biter.
 """
+import atexit
 import base64
 import os
+import re
 import time
 
 import requests
@@ -21,6 +23,8 @@ IG_TOKEN = os.getenv("IG_ACCESS_TOKEN", "").strip()
 IG_USER_ID = os.getenv("IG_USER_ID", "").strip()     # Unified login (sistem kullanıcısı) için gerekli
 IMGBB_KEY = os.getenv("IMGBB_API_KEY", "").strip()
 GH_PAT = os.getenv("GH_PAT", "").strip()
+GH_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()     # Actions'ın kendi anahtarı (contents: write gerekir)
+GH_REPO = os.getenv("GITHUB_REPOSITORY", "").strip()
 _VER = os.getenv("IG_API_VERSION", "v23.0")
 # EAA... = Facebook/Unified login sistem kullanıcısı anahtarı (süresiz) -> graph.facebook.com
 # IGAA... = Instagram login anahtarı (60 gün) -> graph.instagram.com
@@ -34,8 +38,8 @@ def enabled():
     if not IG_TOKEN:
         print("[insta] IG_ACCESS_TOKEN yok -> Instagram atlandı")
         return False
-    if not IMGBB_KEY:
-        print("[insta] IMGBB_API_KEY yok -> Instagram atlandı")
+    if not IMGBB_KEY and not (GH_TOKEN and GH_REPO):
+        print("[insta] görsel yükleyecek yer yok (GITHUB_TOKEN / IMGBB_API_KEY) -> Instagram atlandı")
         return False
     return True
 
@@ -47,16 +51,80 @@ def _check(r, what):
     except Exception:
         j = {}
     if not r.ok or "error" in j:
-        raise RuntimeError(f"{what} başarısız: {r.status_code} {j.get('error', r.text[:300])}")
+        raise RuntimeError(_gizle(f"{what} başarısız: {r.status_code} {j.get('error', r.text[:300])}"))
     return j
 
 
-def upload_public(path):
-    """Görseli imgbb'ye yükler, herkese açık doğrudan linkini döndürür (24 saat sonra silinir)."""
+_gh_dal = ""       # bu çalışmanın geçici dalı (ilk yüklemede açılır, program biterken silinir)
+_gh_sayac = 0
+
+
+def _gh(method, yol, what, **kw):
+    r = requests.request(method, f"https://api.github.com/repos/{GH_REPO}/{yol}", timeout=90, headers={
+        "Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}, **kw)
+    if not r.ok:
+        raise RuntimeError(f"{what} başarısız: {r.status_code} {r.text[:200]}")
+    return r.json() if r.content else {}
+
+
+def _gh_temizle():
+    try:
+        _gh("DELETE", f"git/refs/heads/{_gh_dal}", "geçici dal silme")
+    except Exception as e:
+        print(f"[insta] geçici dal silinemedi (zararsız): {str(e)[:150]}")
+
+
+def _upload_github(path):
+    """Dosyayı deponun geçici dalına koyar, GitHub'ın verdiği kısa süreli doğrudan linki döndürür.
+    Depo gizli olduğu için link birkaç dakikalık bir anahtar taşır; Instagram dosyayı hemen indirir."""
+    global _gh_dal, _gh_sayac
+    if not (GH_TOKEN and GH_REPO):
+        raise RuntimeError("GITHUB_TOKEN yok")
+    if not _gh_dal:
+        dal = f"gecici-gorsel-{os.getenv('GITHUB_RUN_ID', '0')}-{int(time.time())}"
+        _gh("POST", "git/refs", "geçici dal açma", json={"ref": f"refs/heads/{dal}", "sha": os.environ["GITHUB_SHA"]})
+        _gh_dal = dal
+        atexit.register(_gh_temizle)
+    _gh_sayac += 1
+    ad = f"gecici/{_gh_sayac}{os.path.splitext(path)[1].lower()}"
+    with open(path, "rb") as f:
+        _gh("PUT", f"contents/{ad}", "GitHub yükleme", json={
+            "message": "geçici görsel", "branch": _gh_dal, "content": base64.b64encode(f.read()).decode()})
+    url = _gh("GET", f"contents/{ad}", "GitHub link", params={"ref": _gh_dal})["download_url"]
+    r = requests.get(url, timeout=60, stream=True)      # Instagram gibi anahtarsız aç: gerçekten erişiliyor mu?
+    r.close()
+    if not r.ok:
+        raise RuntimeError(f"GitHub linki açılmadı: {r.status_code}")
+    return url
+
+
+def _upload_imgbb(path):
+    if not IMGBB_KEY:
+        raise RuntimeError("IMGBB_API_KEY yok")
     with open(path, "rb") as f:
         data = {"key": IMGBB_KEY, "image": base64.b64encode(f.read()).decode(), "expiration": 86400}
     r = requests.post("https://api.imgbb.com/1/upload", data=data, timeout=60)
     return _check(r, "imgbb yükleme")["data"]["url"]
+
+
+def upload_public(path, imgbb_once=False):
+    """Görseli Instagram'ın indirebileceği geçici bir adrese koyar: önce GitHub, olmazsa imgbb.
+    (Aralık 2026: imgbb tek başınayken "Rate limit reached" verince paylaşımlar 3 gün durdu.)"""
+    yollar = [_upload_github, _upload_imgbb]
+    if imgbb_once:
+        yollar.reverse()
+    hatalar = []
+    for yukle in yollar:
+        try:
+            return yukle(path)
+        except Exception as e:
+            hatalar.append(_gizle(e)[:160])
+    raise RuntimeError("görsel yüklenemedi: " + " | ".join(hatalar))
+
+
+def _gizle(e):
+    """Hata metnindeki kısa süreli link anahtarları günlüğe yazılmasın."""
+    return re.sub(r"(token|key)=[^&\s'\"]+", r"\1=***", str(e))
 
 
 def _user_id():
@@ -85,39 +153,39 @@ def _wait(container_id, tries=20, delay=3):
 
 
 def _carousel_item(uid, path, n, tries=3):
-    """Tek slayt. Instagram görseli imgbb'den çekemezse (hata 9004, geçici) bekleyip yeniden yükler.
-    3 denemede olmazsa o slayt atlanır, karusel kalan slaytlarla paylaşılır."""
+    """Tek slayt. Instagram görseli çekemezse (hata 9004, geçici) bekleyip yeniden yükler
+    (2. denemede imgbb'den). 3 denemede olmazsa o slayt atlanır, karusel kalan slaytlarla paylaşılır."""
     for attempt in range(1, tries + 1):
         try:
-            u = upload_public(path)
+            u = upload_public(path, imgbb_once=attempt == 2)
             if attempt > 1:
-                time.sleep(5)          # imgbb'nin görseli dağıtması için kısa süre
+                time.sleep(5)          # sitenin görseli dağıtması için kısa süre
             r = requests.post(f"{API}/{uid}/media", timeout=60, data={
                 "image_url": u, "is_carousel_item": "true", "access_token": IG_TOKEN})
             cid = _check(r, f"{n}. slayt")["id"]
             _wait(cid)
-            return cid, u
+            return cid
         except Exception as e:
-            print(f"[insta] {n}. slayt deneme {attempt}/{tries} başarısız: {str(e)[:160]}")
+            print(f"[insta] {n}. slayt deneme {attempt}/{tries} başarısız: {_gizle(e)[:300]}")
             time.sleep(8 * attempt)
     print(f"[insta] ⚠️ {n}. slayt atlandı")
-    return None, None
+    return None
 
 
 def publish_carousel(image_paths, caption):
     uid = _user_id()
-    urls, children = [], []
+    olan, children = [], []
     for n, p in enumerate(image_paths[:10], 1):
-        cid, u = _carousel_item(uid, p, n)
+        cid = _carousel_item(uid, p, n)
         if cid:
             children.append(cid)
-            urls.append(u)
+            olan.append(p)
     print(f"[insta] {len(children)}/{min(len(image_paths), 10)} slayt hazır")
     if not children:
         raise RuntimeError("hiçbir slayt Instagram'a yüklenemedi")
     if len(children) == 1:   # tek görsel: normal gönderi
         r = requests.post(f"{API}/{uid}/media", timeout=60, data={
-            "image_url": urls[0], "caption": caption, "access_token": IG_TOKEN})
+            "image_url": upload_public(olan[0]), "caption": caption, "access_token": IG_TOKEN})
     else:
         r = requests.post(f"{API}/{uid}/media", timeout=60, data={
             "media_type": "CAROUSEL", "children": ",".join(children),
@@ -143,8 +211,12 @@ def _publish(uid, data, what, tries=20, delay=3):
 
 
 def upload_video(path):
-    """Videoyu geçici, herkese açık bir adrese yükler (Instagram oradan indirir). 1 saat sonra silinir."""
+    """Videoyu geçici, herkese açık bir adrese yükler (Instagram oradan indirir). Önce GitHub."""
     errors = []
+    try:
+        return _upload_github(path)
+    except Exception as e:
+        errors.append(f"github {_gizle(e)[:150]}")
     try:
         with open(path, "rb") as f:
             r = requests.post("https://litterbox.catbox.moe/resources/internals/api.php", timeout=180,
@@ -173,7 +245,11 @@ def _reel_direct(uid, video_path, caption, cover_path=None):
     """Kabul Kapısı'ndaki yöntem: video doğrudan Instagram'ın sunucusuna yüklenir (aracı site yok)."""
     data = {"media_type": "REELS", "upload_type": "resumable", "caption": caption, "share_to_feed": "true"}
     if cover_path:
-        data["cover_url"] = upload_public(cover_path)
+        try:
+            data["cover_url"] = upload_public(cover_path)
+        except Exception as e:      # kapak yüklenemezse paylaşım düşmesin: videonun ilk karesi kapak olur
+            print(f"[insta] ⚠️ kapak yüklenemedi ({_gizle(e)[:200]}), videonun ilk karesi kapak olacak")
+            data["thumb_offset"] = "0"
     r = requests.post(f"{API}/{uid}/media", timeout=60, data=dict(data, access_token=IG_TOKEN))
     j = _check(r, "Reels kapsayıcısı")
     cid = j["id"]
@@ -197,15 +273,53 @@ def publish_reel(video_path, caption, cover_path=None):
     try:
         return _reel_direct(uid, video_path, caption, cover_path)
     except Exception as e:
-        print(f"[insta] doğrudan yükleme olmadı ({str(e)[:150]}), geçici site deneniyor")
+        print(f"[insta] doğrudan yükleme olmadı ({_gizle(e)[:150]}), geçici site deneniyor")
     url = upload_video(video_path)
-    print(f"[insta] video yüklendi: {url}")
+    print(f"[insta] video yüklendi: {_gizle(url)}")
     return _publish(uid, {"media_type": "REELS", "video_url": url, "caption": caption,
                           "share_to_feed": "true"}, "Reels", tries=60, delay=5)
 
 
 def publish_story(image_path):
     return _publish(_user_id(), {"media_type": "STORIES", "image_url": upload_public(image_path)}, "Story")
+
+
+def deneme():
+    """MODE=yukleme: hiçbir şey PAYLAŞMADAN yükleme yolunu dener. Instagram'a görseli/hikâyeyi/videoyu verir,
+    işlemesini bekler; media_publish çağrılmaz (yayınlanmayan kapsayıcı 24 saatte kendiliğinden silinir)."""
+    import subprocess
+    import imageio_ffmpeg
+    from PIL import Image
+    uid, tamam = _user_id(), True
+    Image.new("RGB", (1080, 1350), "#FFD400").save("_deneme.jpg", quality=92)
+    Image.new("RGB", (1080, 1920), "#FFD400").save("_deneme_story.jpg", quality=92)
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-loop", "1", "-i", "_deneme_story.jpg", "-f", "lavfi",
+                    "-i", "anullsrc=r=44100:cl=stereo", "-t", "5", "-r", "30", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", "-c:a", "aac", "-shortest", "_deneme.mp4"], check=True)
+
+    def slayt():
+        return {"image_url": _upload_github("_deneme.jpg"), "is_carousel_item": "true"}
+
+    def story():
+        return {"media_type": "STORIES", "image_url": _upload_github("_deneme_story.jpg")}
+
+    def reels():
+        return {"media_type": "REELS", "video_url": _upload_github("_deneme.mp4"), "caption": "deneme",
+                "cover_url": _upload_github("_deneme_story.jpg")}
+    for ad, veri in (("karusel slaytı", slayt), ("story", story), ("Reels + kapak", reels)):
+        try:
+            r = requests.post(f"{API}/{uid}/media", timeout=120, data=dict(veri(), access_token=IG_TOKEN))
+            _wait(_check(r, ad)["id"], 40, 5)
+            print(f"[deneme] ✅ {ad}: Instagram aldı ve işledi (paylaşılmadı)")
+        except Exception as e:
+            tamam = False
+            print(f"[deneme] ❌ {ad}: {_gizle(e)[:300]}")
+    try:
+        _upload_imgbb("_deneme.jpg")
+        print("[deneme] imgbb (yedek): çalışıyor")
+    except Exception as e:
+        print(f"[deneme] imgbb (yedek): {_gizle(e)[:160]}")
+    return tamam
 
 
 # ---------------------------------------------------------------------------
