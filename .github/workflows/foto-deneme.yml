@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     strategy:
-      matrix: {bolum: [kart]}
+      matrix: {bolum: [kart, model, sinav]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
