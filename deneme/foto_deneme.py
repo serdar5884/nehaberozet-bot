@@ -34,9 +34,14 @@ news = bot.collect(24)
 flat = [dict(x, _kat=c) for c, i in bot._compact(news, per_cat=15).items() for x in i][:90]
 ic = [x for x in flat if x["_kat"] in ("Gündem", "Siyaset", "Ekonomi", "Teknoloji")]
 dis = [x for x in flat if x["_kat"] in ("Dünya", "Spor")]
-kart = []
-for l, n in ((ic, 6), (dis, 3)):
-    kart += bot.summarize_flash(bot.rank_news(l, n)[:n]).get("kartlar", [])[:n]
+TR = ("Gündem", "Siyaset", "Ekonomi", "Teknoloji", "Karışık")
+# denemede Türkiye haberleri çoğunlukta olsun: yurt dışı kelimesi geçenler ayrılır
+DIS = ("İsrail", "Gazze", "Lübnan", "İran", "ABD", "Yemen", "Küba", "Riyad", "Rusya", "Ukrayna", "Kiev", "Trump", "Suriye")
+yerli = [x for x in flat if x["_kat"] in TR and not any(d in x["baslik"] for d in DIS)]
+sec = bot.rank_news(yerli, 8)[:8]
+if len(sec) < 8:
+    sec += [x for x in yerli if x not in sec][:8 - len(sec)]
+kart = bot.summarize_flash(sec).get("kartlar", [])[:8]
 json.dump(kart, open(os.path.join(CIK, "kartlar.json"), "w"), ensure_ascii=False, indent=1)
 tur = []
 for i, m in enumerate(kart):
