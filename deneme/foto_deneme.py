@@ -32,13 +32,8 @@ if BOLUM == "sinav":
 print("=== 2) GERÇEK HABERLERLE KARTLAR ===")
 def y(b, *g, **k):
     return dict({"kategori": "Gündem", "baslik": b, "gorsel": "", "gercek": list(g), "turkiye": True}, **k)
-kart = [y("ÖRNEK KART: TBMM haberi", "Grand National Assembly of Turkey", kategori="Siyaset"),
-        y("ÖRNEK KART: Anayasa Mahkemesi haberi", "Constitutional Court of Turkey"),
-        y("ÖRNEK KART: İstanbul Havalimanı haberi", "Istanbul Airport"),
-        y("ÖRNEK KART: Osmangazi Köprüsü haberi", "Osmangazi Bridge"),
-        y("ÖRNEK KART: Bursa'dan bir haber", "Bursa"), y("ÖRNEK KART: Erzurum'dan bir haber", "Erzurum"),
-        y("ÖRNEK KART: Akıncı haberi", "Bayraktar Akıncı", kategori="Teknoloji"),
-        y("ÖRNEK KART: Bayrampaşa'da yangın haberi", "Bayrampaşa", ciddi=True)]
+kart = [y(f"ÖRNEK KART: {x} haberi", x) for x in ("Bursa", "Ankara", "Bolu", "Konya", "Trabzon", "Diyarbakır")]
+kart += [y("ÖRNEK KART: Bayrampaşa'da yangın haberi", "Bayrampaşa", "Istanbul", ciddi=True)]
 json.dump(kart, open(os.path.join(CIK, "kartlar.json"), "w"), ensure_ascii=False, indent=1)
 tur = []
 for i, m in enumerate(kart):
