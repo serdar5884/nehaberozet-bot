@@ -39,9 +39,10 @@ TR = ("Gündem", "Siyaset", "Ekonomi", "Teknoloji", "Karışık")
 DIS = ("İsrail", "Gazze", "Lübnan", "İran", "ABD", "Yemen", "Küba", "Riyad", "Rusya", "Ukrayna", "Kiev", "Trump", "Suriye")
 yerli = [x for x in flat if x["_kat"] in TR and not any(d in x["baslik"] for d in DIS)]
 sec = bot.rank_news(yerli, 8)[:8]
-if len(sec) < 8:
-    sec += [x for x in yerli if x not in sec][:8 - len(sec)]
+if len(sec) < 7:
+    sec += [x for x in yerli if x not in sec][:7 - len(sec)]
 kart = bot.summarize_flash(sec).get("kartlar", [])[:8]
+kart += bot.summarize_flash(bot.rank_news([x for x in flat if x not in yerli], 2)[:2]).get("kartlar", [])[:2]
 json.dump(kart, open(os.path.join(CIK, "kartlar.json"), "w"), ensure_ascii=False, indent=1)
 tur = []
 for i, m in enumerate(kart):
