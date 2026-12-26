@@ -288,11 +288,12 @@ def deneme():
     """MODE=yukleme: hiçbir şey PAYLAŞMADAN yükleme yolunu dener. Instagram'a görseli/hikâyeyi/videoyu verir,
     işlemesini bekler; media_publish çağrılmaz (yayınlanmayan kapsayıcı 24 saatte kendiliğinden silinir)."""
     import subprocess
+    import imageio_ffmpeg
     from PIL import Image
     uid, tamam = _user_id(), True
     Image.new("RGB", (1080, 1350), "#FFD400").save("_deneme.jpg", quality=92)
     Image.new("RGB", (1080, 1920), "#FFD400").save("_deneme_story.jpg", quality=92)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-i", "_deneme_story.jpg", "-f", "lavfi",
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-loop", "1", "-i", "_deneme_story.jpg", "-f", "lavfi",
                     "-i", "anullsrc=r=44100:cl=stereo", "-t", "5", "-r", "30", "-c:v", "libx264", "-pix_fmt",
                     "yuv420p", "-c:a", "aac", "-shortest", "_deneme.mp4"], check=True)
 
