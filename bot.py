@@ -1133,7 +1133,13 @@ def _ajans_mi(meta):
 def _kaynak(meta, lic, pageid):
     """Lisansın istediği künye: kartta 'sahibi + lisans', açıklamada ayrıca dosyanın adresi."""
     sahip = re.sub(r"\s+", " ", _meta(meta, "Artist") or _meta(meta, "Credit")) or "Wikimedia Commons"
-    kisa = sahip if len(sahip) <= 38 else sahip[:37].rstrip() + "…"
+    # kart yazı tipinde olmayan harfler (İbranice, Arapça, Kiril...) kutu çıkar: adın Latin kısmı yazılır,
+    # hiç yoksa kartta "sahibi açıklamada" denir (açıklamada adın tamamı zaten var)
+    latin = re.sub(r"[^\u0020-\u024f]+", "", sahip)
+    latin = re.sub(r"\s+", " ", latin).strip(" -–,.()") if latin != sahip else sahip
+    kisa = latin if len(latin) <= 38 else latin[:37].rstrip() + "…"
+    if not re.search(r"[A-Za-z]{2}", kisa):
+        kisa = "sahibi açıklamada"
     uzun = sahip if len(sahip) <= 70 else sahip[:69].rstrip() + "…"
     return {"kart": f"Foto: {kisa} / Wikimedia, {lic}",
             "tam": f"{uzun}, {lic}" + (f", commons.wikimedia.org/?curid={pageid}" if pageid else "")}
