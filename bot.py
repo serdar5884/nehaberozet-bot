@@ -1277,6 +1277,13 @@ def gercek_adaylari(m, idx, n=3):
             bulunan, kok = [], [w for w in re.findall(r"[a-z]{4,}", _fold(ad))]
             if deger("P18"):
                 bulunan += _commons({"titles": "|".join("File:" + f for f in deger("P18")[:3])})
+            if sira == 8:      # şehir/ilçe: rastgele park, sokak değil genel görünüm aransın
+                ek = _commons({"generator": "search", "gsrnamespace": 6, "gsrlimit": 20, "gsrsearch":
+                               f'intitle:"{ad}" (panorama OR skyline OR cityscape OR aerial OR "general view" OR '
+                               f'"city center" OR "genel görünüm") filetype:bitmap'})
+                ek = [a for a in ek if a["yatay"]][:6]
+                k = NOW.timetuple().tm_yday % len(ek) if ek else 0
+                bulunan = bulunan[:1] + ek[k:] + ek[:k]
             for arama in [f"haswbstatement:P180={qid}"] + [f'incategory:"{k}"' for k in deger("P373")[:1]]:
                 if len(bulunan) < 4:
                     ek = _commons({"generator": "search", "gsrnamespace": 6, "gsrlimit": 15,
