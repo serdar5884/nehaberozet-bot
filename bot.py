@@ -1738,6 +1738,7 @@ def instagram_daily(res, tags):
 # Her gece gün özeti hafta.json'a kaydedilir; Pazar 14:00 flaşı yerine haftanın 10 önemli haberi paylaşılır.
 # ---------------------------------------------------------------------------
 WEEK_FILE = os.path.join(HERE, "hafta.json")
+WEEK_EKSIK = os.path.join(HERE, "hafta_ek.json")
 WEEKLY_ITEMS = int(os.getenv("WEEKLY_ITEMS", "10"))
 
 
@@ -1745,6 +1746,10 @@ def load_week():
     try:
         with open(WEEK_FILE, encoding="utf-8") as f:
             data = json.load(f)
+        if os.path.exists(WEEK_EKSIK):     # paylaşım arızasında arşive girmeyen günler (24-26 Aralık 2026)
+            with open(WEEK_EKSIK, encoding="utf-8") as f:
+                var = {d.get("tarih") for d in data}
+                data = sorted(data + [d for d in json.load(f) if d["tarih"] not in var], key=lambda d: d["tarih"])
         cut = (NOW - timedelta(days=7)).date().isoformat()
         return [d for d in data if d.get("tarih", "") > cut]
     except Exception:
