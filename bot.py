@@ -1286,7 +1286,7 @@ def gercek_adaylari(m, idx, n=3):
                     bulunan += ek[k:] + ek[:k]
             tek, gorulen = [], {a["pageid"] for a in out}
             for a in bulunan:
-                if turkiye_mi(m) and set(a["metin"].split()) & YABANCI_IZ:   # ör. Azerbaycan'daki Akıncı
+                if turkiye_mi(m) and set(re.findall(r"[a-z]+", a["metin"])) & YABANCI_IZ:   # ör. Azerbaycan'daki Akıncı
                     continue
                 if a["pageid"] not in gorulen:
                     gorulen.add(a["pageid"])
