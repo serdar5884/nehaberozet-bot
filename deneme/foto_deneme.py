@@ -30,19 +30,15 @@ if BOLUM == "sinav":
   sys.exit()
 
 print("=== 2) GERÇEK HABERLERLE KARTLAR ===")
-news = bot.collect(24)
-flat = [dict(x, _kat=c) for c, i in bot._compact(news, per_cat=15).items() for x in i][:90]
-ic = [x for x in flat if x["_kat"] in ("Gündem", "Siyaset", "Ekonomi", "Teknoloji")]
-dis = [x for x in flat if x["_kat"] in ("Dünya", "Spor")]
-TR = ("Gündem", "Siyaset", "Ekonomi", "Teknoloji", "Karışık")
-# denemede Türkiye haberleri çoğunlukta olsun: yurt dışı kelimesi geçenler ayrılır
-DIS = ("İsrail", "Gazze", "Lübnan", "İran", "ABD", "Yemen", "Küba", "Riyad", "Rusya", "Ukrayna", "Kiev", "Trump", "Suriye")
-yerli = [x for x in flat if x["_kat"] in TR and not any(d in x["baslik"] for d in DIS)]
-sec = bot.rank_news(yerli, 8)[:8]
-if len(sec) < 7:
-    sec += [x for x in yerli if x not in sec][:7 - len(sec)]
-kart = bot.summarize_flash(sec).get("kartlar", [])[:8]
-kart += bot.summarize_flash(bot.rank_news([x for x in flat if x not in yerli], 2)[:2]).get("kartlar", [])[:2]
+def y(b, *g, **k):
+    return dict({"kategori": "Gündem", "baslik": b, "gorsel": "", "gercek": list(g), "turkiye": True}, **k)
+kart = [y("ÖRNEK KART: TBMM haberi", "Grand National Assembly of Turkey", kategori="Siyaset"),
+        y("ÖRNEK KART: Anayasa Mahkemesi haberi", "Constitutional Court of Turkey"),
+        y("ÖRNEK KART: İstanbul Havalimanı haberi", "Istanbul Airport"),
+        y("ÖRNEK KART: Osmangazi Köprüsü haberi", "Osmangazi Bridge"),
+        y("ÖRNEK KART: Bursa'dan bir haber", "Bursa"), y("ÖRNEK KART: Erzurum'dan bir haber", "Erzurum"),
+        y("ÖRNEK KART: Akıncı haberi", "Bayraktar Akıncı", kategori="Teknoloji"),
+        y("ÖRNEK KART: Bayrampaşa'da yangın haberi", "Bayrampaşa", ciddi=True)]
 json.dump(kart, open(os.path.join(CIK, "kartlar.json"), "w"), ensure_ascii=False, indent=1)
 tur = []
 for i, m in enumerate(kart):
