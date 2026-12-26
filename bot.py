@@ -1137,6 +1137,8 @@ def _kaynak(meta, lic, pageid):
     # hiç yoksa kartta "sahibi açıklamada" denir (açıklamada adın tamamı zaten var)
     latin = re.sub(r"[^\u0020-\u024f]+", "", sahip)
     latin = re.sub(r"\s+", " ", latin).strip(" -–,.()") if latin != sahip else sahip
+    if len(latin) > 38:      # "Ad Soyad from Barcelona, Spain" -> "Ad Soyad" (açıklamada tamamı var)
+        latin = latin.split(" from ")[0]
     kisa = latin if len(latin) <= 38 else latin[:37].rstrip() + "…"
     if not re.search(r"[A-Za-z]{2}", kisa):
         kisa = "sahibi açıklamada"
