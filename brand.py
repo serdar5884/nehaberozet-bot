@@ -176,7 +176,7 @@ def _cover(photo, W, H, top_bias=False):
 
 
 def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675), credit=None,
-                       stock=False, etki=""):
+                       stock=False, etki="", arsiv=False):
     """Üstte haber fotoğrafı (yoksa sarı desen), altta sarı bant üzerinde manşet."""
     W, H = size
     img = Image.new("RGB", (W, H), BG)
@@ -257,6 +257,13 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
     fh = font("ExtraBold", int(footer_h * .34))
     d.text((W - pad - d.textlength(HANDLE, font=fh), fy + (footer_h - fh.size) // 2 - 3),
            HANDLE, font=fh, fill=BG)
+    if arsiv and photo_path:   # yerin/kurumun arşiv fotoğrafı: olay anı sanılmasın diye okunur etiket
+        fs = font("ExtraBold", max(16, int(H * .024)))
+        t = "Arşiv fotoğrafı"
+        tw = d.textlength(t, font=fs)
+        x1, y1 = W - tw - 52, 20
+        d.rounded_rectangle([x1, y1, W - 20, y1 + fs.size + 18], 10, fill=BG)
+        d.text((x1 + 16, y1 + 6), t, font=fs, fill=INK)
     if stock and photo_path and not credit:   # küçük, yarı saydam "Temsili" notu (fotoğrafın sağ üst köşesi)
         fs = font("SemiBold", max(12, int(H * .017)))
         t = "Temsili"
@@ -269,8 +276,10 @@ def make_headline_card(path, kategori, baslik, photo_path=None, size=(1200, 675)
         img.paste(Image.alpha_composite(img.convert("RGBA"), ov).convert("RGB"))
         d = ImageDraw.Draw(img)
     if credit:  # Wikimedia lisansı gereği fotoğraf sahibi + lisans
-        fc = font("Bold", max(14, int(H * .026)))
-        t = credit if len(credit) <= 70 else credit[:67] + "..."
+        s, t = max(14, int(H * .022)), credit   # sığmazsa küçülür; lisans adı hiç kesilmez
+        while s > 12 and d.textlength(t, font=font("Bold", s)) > W - 2 * pad - 16:
+            s -= 1
+        fc = font("Bold", s)
         tw = d.textlength(t, font=fc)
         x1, y1 = W - pad - tw - 16, band_y - int(H * .075) // 2 - fc.size - 18
         d.rounded_rectangle([x1, y1, W - pad, y1 + fc.size + 12], 8, fill=INK)
