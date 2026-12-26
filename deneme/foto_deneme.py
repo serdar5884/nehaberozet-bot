@@ -29,11 +29,30 @@ if BOLUM == "sinav":
 
   sys.exit()
 
-print("=== 2) GERÇEK HABERLERLE KARTLAR ===")
-def y(b, *g, **k):
-    return dict({"kategori": "Gündem", "baslik": b, "gorsel": "", "gercek": list(g), "turkiye": True}, **k)
-kart = [y(f"ÖRNEK KART: {x} haberi", x) for x in ("Bursa", "Ankara", "Bolu", "Konya", "Trabzon", "Diyarbakır")]
-kart += [y("ÖRNEK KART: Bayrampaşa'da yangın haberi", "Bayrampaşa", "Istanbul", ciddi=True)]
+print("=== 2)")
+bot._WIKI_BEKLE[0] = 150
+print("=== KÜNYE HAM ===")
+r = bot._wget("https://commons.wikimedia.org/w/api.php", params={"action": "query", "pageids": "2647973", "prop": "imageinfo", "iiprop": "extmetadata", "format": "json"})
+em = r.json()["query"]["pages"]["2647973"]["imageinfo"][0]["extmetadata"]
+print("HAM", {k: em.get(k, {}).get("value") for k in ("Artist", "Credit", "Attribution")})
+print("KART", bot._kaynak(em, "CC BY-SA 3.0", 2647973))
+print("=== MODEL SINAVI ===")
+S = [("Milli hızlı tren tüm testlerden geçti", "Yüksek Hızlı Tren", False),
+     ("KAAN savaş uçağı yeni test uçuşunu yaptı", "TAI TF Kaan", True), ("KAAN savaş uçağı yeni test uçuşunu yaptı", "TAI T129 ATAK", False),
+     ("TCG Anadolu Akdeniz'de göreve çıktı", "TCG Anadolu", True), ("TCG Anadolu Akdeniz'de göreve çıktı", "TCG Barbaros", False),
+     ("Togg T10X'e yeni sürüm geldi", "Togg T10X", True), ("Togg T10X'e yeni sürüm geldi", "Tofaş Şahin", False),
+     ("Osmangazi Köprüsü'nde bakım çalışması başladı", "Osmangazi Bridge", True), ("Osmangazi Köprüsü'nde bakım çalışması başladı", "Yavuz Sultan Selim Bridge", False)]
+for i, (b, g, dogru) in enumerate(S):
+    m = {"kategori": "Gündem", "baslik": b, "turkiye": True, "gercek": [g]}
+    ad = bot.gercek_adaylari(m, 200 + i)
+    gec = bot.foto_denetle(m, ad)
+    print(f"MODEL {'DOĞRU' if dogru else 'YANLIŞ'} '{g}' -> {b}: {len(ad)} aday, {len(gec)} geçti")
+print("=== GERÇEK HABER ===")
+news = bot.collect(24)
+sec = [x for i in bot._compact(news, per_cat=40).values() for x in i if "tren" in x["baslik"].lower() or "ŞAHİN" in x["baslik"]][:3]
+kart = bot.summarize_flash(sec).get("kartlar", [])[:3]
+kart.append({"kategori": "Siyaset", "baslik": "ÖRNEK KART: TBMM haberi", "turkiye": True, "gorsel": "", "gercek": ["Grand National Assembly of Turkey"]})
+bot._WIKI_BEKLE[0] = 120
 json.dump(kart, open(os.path.join(CIK, "kartlar.json"), "w"), ensure_ascii=False, indent=1)
 tur = []
 for i, m in enumerate(kart):
