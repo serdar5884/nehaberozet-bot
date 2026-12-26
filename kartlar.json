@@ -1,0 +1,47 @@
+[
+ {
+  "kategori": "Gündem",
+  "baslik": "Milli hızlı tren tüm testlerden geçti",
+  "gorsel": "high speed train rails Turkey",
+  "gorsel_ana": "train",
+  "gorsel_yedek": "railway tracks night",
+  "yer": "",
+  "yer_yeterli": false,
+  "gercek": [
+   "TÜRASAŞ"
+  ],
+  "takim": "",
+  "etki": "",
+  "turkiye": true,
+  "ciddi": false,
+  "kisi": "Abdulkadir Uraloğlu",
+  "metin": "Ulaştırma ve Altyapı Bakanı Abdulkadir Uraloğlu, 225 kilometre hız kapasiteli milli hızlı trenin tüm testleri başarıyla tamamladığını, test sürecinde 36 bin 200 kilometre katettiğini açıkladı."
+ },
+ {
+  "kategori": "Savunma",
+  "baslik": "SOM seyir füzesi ŞAHİN ilk atışta hedefi vurdu",
+  "gorsel": "cruise missile launch aircraft",
+  "gorsel_ana": "missile",
+  "gorsel_yedek": "fighter aircraft sky",
+  "yer": "",
+  "yer_yeterli": false,
+  "gercek": [
+   "Bayraktar AKINCI"
+  ],
+  "takim": "",
+  "etki": "",
+  "turkiye": true,
+  "ciddi": false,
+  "kisi": "Mehmet Fatih Kacır",
+  "metin": "Sanayi ve Teknoloji Bakanı Mehmet Fatih Kacır, SOM seyir füzesi \"ŞAHİN\"in Bayraktar AKINCI'dan yapılan ilk atış testinde hedefini tam isabetle vurduğunu bildirdi."
+ },
+ {
+  "kategori": "Siyaset",
+  "baslik": "ÖRNEK KART: TBMM haberi",
+  "turkiye": true,
+  "gorsel": "",
+  "gercek": [
+   "Grand National Assembly of Turkey"
+  ]
+ }
+]
