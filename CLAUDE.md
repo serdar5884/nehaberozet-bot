@@ -8,3 +8,4 @@
 - Actions: dispatch'ten sonra bekleme döngüsü yok; sonucu kısa bir sorguyla sonra kontrol et.
 - Okul tatili: okul-tatili.yml → okul_tatil.py (tarama + Claude teyidi, bugunhavanasil'den uyarlandı) + okul_kart.py (sarı tasarım; ana gönderi sesli+müzikli Reels, olmazsa carousel; + hikâye); kış ayları 18:00-01:00, 20 dk'da bir; elle düzeltmeler bugunhavanasil/okul_elle.json'dan okunur; teyit edilmeyen il paylaşılmaz.
 - Haftanın Özeti (Pazar 14:00): arşivdeki eski haberler göreli zamanla (yarın/bugün/bu akşam) yazılmaz; gerçek tarih + geçmiş zaman (ör. "Ankara'da 11 Aralık'ta okullar tatil oldu"). Son kontrol: tarihle_duzelt() kalan göreli ifadeyi yeniden yazdırır, olmazsa siler; rozeti kaldırır.
+- Görsel yükleme: Instagram görselleri herkese açık linkten indirir. Önce GitHub (geçici dal gecici-gorsel-…, paylaşımdan sonra silinir; workflow'da contents: write şart), yedek imgbb. Kapak yüklenemezse Reels yine paylaşılır. Paylaşmadan denemek için: MODE=yukleme.

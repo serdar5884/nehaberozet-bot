@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "flash | daily | haftalik | rapor | kaynak (RSS adreslerini test eder)"
+        description: "flash | daily | haftalik | rapor | kaynak (RSS adreslerini test eder) | yukleme (paylaşmadan görsel yüklemeyi dener)"
         default: "flash"
       dry_run:
         description: "1 = sadece test (paylasma), 0 = paylas"
@@ -22,7 +22,7 @@ concurrency:          # iki çalışma aynı anda olmasın (paylaşım geçmişi
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write   # görseller Instagram'a geçici bir dal üzerinden verilir (paylaşımdan sonra silinir)
   issues: write   # haftalık Instagram raporu Issue olarak açılır
 
 jobs:

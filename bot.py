@@ -1925,6 +1925,8 @@ def main():
         import rapor
         rapor.run()
         return
+    if MODE == "yukleme":      # paylaşmadan: Instagram görselleri alabiliyor mu?
+        sys.exit(0 if insta.deneme() else "Yükleme denemesi başarısız")
     if weekly_due():
         print("[hafta] Pazar: bu flaş yerine Haftanın Özeti paylaşılıyor")
         MODE = "haftalik"
