@@ -874,7 +874,7 @@ BANNED_WORDS = (
     # açık giyim / müstehcen
     "bikini", "swimsuit", "swimwear", "bathing suit", "lingerie", "underwear", "bra", "panties",
     "topless", "nude", "naked", "nudity", "sexy", "erotic", "sensual", "seductive", "cleavage",
-    "miniskirt", "bodysuit", "stripper", "striptease", "pin up", "pinup", "boudoir", "glamour")
+    "miniskirt", "bodysuit", "bondage", "fetish", "bdsm", "beach volleyball", "stripper", "striptease", "pin up", "pinup", "boudoir", "glamour")
 # Habere yanlış anlam katan etiketler (9/11 fotoğrafı, oyun bağımlılığı, kumar, açık artırma...)
 KARA_LISTE = ("9 11", "911", "9/11", "september 11", "world trade center", "twin towers", "new york",
               "terrorist", "terrorism", "isis", "gaming", "gamer", "video game", "addiction", "casino",
