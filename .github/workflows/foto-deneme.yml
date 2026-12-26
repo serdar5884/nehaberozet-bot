@@ -8,7 +8,9 @@ concurrency: foto-deneme
 jobs:
   dene:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 8
+    strategy:
+      matrix: {bolum: [kart, sinav]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,8 +21,8 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           DRY_RUN: "1"
           MODE: flash
-        run: python deneme/foto_deneme.py
-      - if: always()
+        run: python -u deneme/foto_deneme.py ${{ matrix.bolum }}
+      - if: always() && matrix.bolum == 'kart'
         run: |
           cd cikti && git init -q -b gercek-foto-cikti && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Örnek kartlar"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" gercek-foto-cikti
