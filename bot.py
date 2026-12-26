@@ -1044,7 +1044,7 @@ WIKI_HEADERS = {"User-Agent": "NeHaberOzetBot/1.0 (automated news summary accoun
 
 
 _WIKI_SON = [0.0]
-_WIKI_BEKLE = [120]   # bir çalışmada hız sınırı için en fazla bu kadar saniye beklenir (paylaşım gecikmesin)
+_WIKI_BEKLE = [60]   # bir çalışmada hız sınırı için en fazla bu kadar saniye beklenir (paylaşım gecikmesin)
 
 
 def _wget(url, timeout=25, params=None):
