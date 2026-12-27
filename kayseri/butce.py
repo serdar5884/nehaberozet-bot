@@ -11,25 +11,27 @@ TOPLAM = int(os.getenv("AYLIK_DAKIKA") or 1800)            # deponun tamamı
 KAYSERI = int(os.getenv("KAYSERI_DAKIKA") or 400)          # yalnız bu iş
 
 
-def dakika(akis, ay):
-    t = 0
+def dakika(ay):
+    """(depo toplamı, Kayseri) yaklaşık dakika. Çalışma süresinden 8 sn sıra payı düşülür (Aralık 2026'da işlerin gerçek süresiyle ölçüldü)."""
+    t = k = 0
     for durum in ("success", "failure", "cancelled"):      # atlanan çalışmalar dakika harcamaz
         for sayfa in range(1, 11):
-            r = insta._gh("GET", f"actions/workflows/{akis}/runs", "dakika sayımı", params={
+            r = insta._gh("GET", "actions/runs", "dakika sayımı", params={
                 "created": f">={ay}", "status": durum, "per_page": 100, "page": sayfa})["workflow_runs"]
             for x in r:
-                a, b = (datetime.datetime.fromisoformat(x[k].replace("Z", "+00:00")) for k in ("run_started_at", "updated_at"))
-                t += max(1, math.ceil((b - a).total_seconds() / 60))
+                a, b = (datetime.datetime.fromisoformat(x[z].replace("Z", "+00:00")) for z in ("run_started_at", "updated_at"))
+                d = max(1, math.ceil(((b - a).total_seconds() - 8) / 60))
+                t += d
+                k += d if x["path"].endswith("/kayseri.yml") else 0
             if len(r) < 100:
                 break
-    return t
+    return t, k
 
 
 def main():
     ay = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-01")
     try:
-        k = dakika("kayseri.yml", ay)
-        t = k + sum(dakika(a, ay) for a in ("gunluk-haber.yml", "okul-tatili.yml"))
+        t, k = dakika(ay)
         uygun = k < KAYSERI and t < TOPLAM
         print(f"[bütçe] bu ay yaklaşık {t} dk (Kayseri {k}); sınır {TOPLAM} / {KAYSERI} -> {'devam' if uygun else 'DUR'}")
     except Exception as e:
