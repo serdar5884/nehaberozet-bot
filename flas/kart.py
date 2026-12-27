@@ -39,9 +39,9 @@ KONU_SIMGE = [(r"deprem", "deprem"), (r"patlama|yangın|alev", "yangin"), (r"kaz
 
 
 def konu_simge(k):
-    if k.get("kategori") == "Spor":
-        return "spor"
     b = str(k.get("baslik", "")).replace("I", "ı").replace("İ", "i").lower()
+    if k.get("kategori") == "Spor":            # futbol topu yalnız futbol haberine
+        return "duyuru" if re.search(r"basket|voley|hentbol|tenis|satranç|güreş|yüzme|atletizm|formula|olimpiyat", b) else "spor"
     return next((s for r, s in KONU_SIMGE if re.search(rf"\b(?:{r})", b)), KAT_SIMGE.get(k.get("kategori"), "duyuru"))
 
 
