@@ -410,7 +410,7 @@ def tekrar_mi(baslik, ozet=""):
     return False
 
 
-RUTIN = re.compile(r"(maç(ı|ını) .{0,40}yönetecek|hakem(ler)?i? (belli oldu|açıklandı|atandı)|\b\d+\. kez\b|"
+RUTIN = re.compile(r"(deprem mi oldu|nerede (deprem )?oldu\?|son depremler|maç(ı|ını) .{0,40}yönetecek|hakem(ler)?i? (belli oldu|açıklandı|atandı)|\b\d+\. kez\b|"
                    r"düdük çalacak|kura çekimi(nde)? .{0,20}rakipleri)", re.I)
 
 
@@ -582,6 +582,7 @@ Ayrıca Instagram için:
 - "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
   (SİYASİ OLMAYAN en çarpıcı TÜRKİYE haberinden — ekonomi, cebinize etkisi, hayatı etkileyen, spor; ör. "Benzine zam
   geldi", "Asgari ücret belli oldu", "Okullar tatil").
+  Örnekleri KOPYALAMA: kanca bu gönderideki haberlerden birini anlatmalı.
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
 - "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
@@ -691,6 +692,7 @@ Ayrıca Instagram için:
 - "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
   (SİYASİ OLMAYAN en çarpıcı haberden — ekonomi, cebinize etkisi, hayatı etkileyen, spor; ör. "Benzine zam
   geldi", "Asgari ücret belli oldu", "Okullar tatil").
+  Örnekleri KOPYALAMA: kanca bu gönderideki haberlerden birini anlatmalı.
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
 - "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
@@ -2074,8 +2076,11 @@ def kanca_uydur(cards, hook):
     if not cards:
         return cards, []
     if hook:
-        hk = _kok(hook)
-        puan = [len(hk & _kok(m.get("baslik", ""))) for m in cards]
+        # kancanın anlamlı kelimelerinin en az yarısı haberde geçmeli: Claude bazen istemdeki örneği ("Asgari ücret belli
+        # oldu") aynen yazıyor; "oldu" ile "öldü"nün benzemesi böyle bir kancayı alakasız habere bağlamasın
+        hk = _kok(hook) - {"oldu", "geldi", "belli", "yeni", "bugun", "dikka", "onemli", "gelis", "acikl"}
+        puan = [len(hk & _kok(m.get("baslik", "") + " " + m.get("metin", ""))) for m in cards]
+        puan = [n if n * 2 >= len(hk) else 0 for n in puan]
         en = max(range(len(cards)), key=lambda i: puan[i])
         if puan[en] >= 1 and (en == 0 or (cards[en].get("kategori") != "Siyaset" and cards[en].get("turkiye", True))):
             return [cards[en]] + cards[:en] + cards[en + 1:], [hook]
