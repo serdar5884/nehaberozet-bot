@@ -66,37 +66,6 @@ jobs:
           PLATFORMS: ${{ github.event.inputs.platforms || 'x,instagram' }}
           X_PAUSED: ${{ vars.X_PAUSED || '1' }}
         run: python bot.py
-      - name: Kayseri geçmişini yükle
-        if: always() && (inputs.mode == 'flash' || inputs.mode == 'daily')
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: kayseri_gecmis.json
-          key: kayseri-${{ github.run_id }}
-          restore-keys: kayseri-
-      - name: Kayseri ortak gönderisi (@kayseri.guncelhaber38)
-        if: always() && (inputs.mode == 'flash' || inputs.mode == 'daily')
-        continue-on-error: true      # Kayseri adımı ana haber paylaşımını etkilemesin
-        timeout-minutes: 9
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-          IG_USER_ID: ${{ secrets.IG_USER_ID }}
-          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODE: flash
-          DRY_RUN: ${{ inputs.dry_run }}
-          KAYSERI_ORTAK: ${{ vars.KAYSERI_ORTAK || '1' }}
-          KAYSERI_GUNLUK: ${{ vars.KAYSERI_GUNLUK || '3' }}
-          KAYSERI_IZGARA: ${{ vars.KAYSERI_IZGARA || '0' }}
-        run: python -u -m kayseri.haber
-      - name: Kayseri geçmişini kaydet
-        if: always() && (inputs.mode == 'flash' || inputs.mode == 'daily')
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: kayseri_gecmis.json
-          key: kayseri-${{ github.run_id }}
       - name: Paylaşım geçmişini kaydet
         if: always()
         continue-on-error: true

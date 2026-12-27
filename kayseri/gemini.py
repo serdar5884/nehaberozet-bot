@@ -10,7 +10,7 @@ import requests
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 YAZAN = [m.strip() for m in os.getenv("GEMINI_YAZAN", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",")]
-DENETLEYEN = [m.strip() for m in os.getenv("GEMINI_DENETLEYEN", "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite").split(",")]
+DENETLEYEN = [m.strip() for m in os.getenv("GEMINI_DENETLEYEN", "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite").split(",")]
 KULLANIM = []          # (model, girdi token, çıktı token)
 
 
@@ -27,19 +27,20 @@ def sor(istek, modeller):
     for model in modeller:
         for deneme in range(2):
             try:
-                r = requests.post(API.format(model), timeout=90, headers={"x-goog-api-key": anahtar}, json={
+                r = requests.post(API.format(model), timeout=45, headers={"x-goog-api-key": anahtar}, json={
                     "contents": [{"role": "user", "parts": [{"text": istek}]}],
                     "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192}})
             except requests.RequestException as e:
                 son = type(e).__name__
-                time.sleep(4)
-                continue
+                print(f"[gemini] {model}: {son}")
+                break                                        # cevap vermeyen modelde bekleme, sıradakine geç
             if r.status_code in (429, 403, 404, 400):       # sınır dolu / model yok: sıradaki model
                 son = f"{model}: {r.status_code} {_hata(r)}"
                 print(f"[gemini] {son}")
                 break
             if not r.ok:
                 son = f"{model}: {r.status_code}"
+                print(f"[gemini] {son}")
                 time.sleep(6)
                 continue
             j = r.json()
