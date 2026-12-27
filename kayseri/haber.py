@@ -41,7 +41,7 @@ Her olay için:
 - "maddeler": TAM 3 bilgi; her biri {{"simge", "ust", "vurgu", "alt"}}; her satır en çok 19 karakter, "alt" boş olabilir; üç satır birlikte okununca tam cümle olsun
   simge şunlardan biri: {simgeler}
 - "ses": videoda okunacak 2-3 cümle, 25-40 kelime, "Son dakika" deme
-- "baslik": açıklamanın ilk satırı, en çok 90 karakter   - "ozet": açıklama metni, 3-5 tam cümle (kim, ne, nerede, ne zaman, sonuç)
+- "baslik": açıklamanın ilk satırı, en çok 90 karakter, yalnız ilk harf ve özel adlar büyük   - "ozet": açıklama metni, 3-5 tam cümle (kim, ne, nerede, ne zaman, sonuç)
 SADECE JSON: {{"olaylar": [ ... ]}}
 
 PAYLAŞILANLAR: {gecmis}
@@ -56,7 +56,7 @@ GÖNDERİ: {gonderi}
 
 Her cümleyi ve her kart satırını kaynaklarla karşılaştır. SADECE JSON döndür:
 {{"desteksiz": ["kaynakta açıkça yazmayan ya da çelişen her ifade"], "kayseri": olay Kayseri ilinde mi ya da Kayseri kurumuyla mı ilgili (true/false),
-"kesin": olay gerçekleşmiş ya da resmen duyurulmuş mu, gönderi de kesinlik derecesini doğru yansıtıyor mu (true/false), "eski": olay 36 saatten eski mi (true/false),
+"kesin": olay gerçekleşmiş ya da resmen duyurulmuş mu, BAŞLIK ve KART da kaynağın kesinlik derecesini doğru yansıtıyor mu; kaynak "prensipte anlaştı" derken gönderi "getirildi" diyorsa false (true/false), "eski": olay 36 saatten eski mi (true/false),
 "uygunsuz": mağdur/şüpheli adı, çocuk, intihar, cinsel içerik, hakaret, siyasi taraf var mı (true/false), "anlasilir": Türkçesi düzgün mü (true/false)}}"""
 
 
@@ -114,6 +114,10 @@ def kod_denetimi(k, olay, simdi):
             s.append("kaynakta olmayan ad: " + m.group(0))
     if _GORELI.search(hepsi):
         s.append("göreli zaman: " + _GORELI.search(hepsi).group(0))
+    baslik_kart = kaynak.sade(" ".join([k["baslik"], k["ust"], k["vurgu"], *k["yaprak"]]))
+    for kok in ("prensip", "iddia", "gorusme halinde"):          # kaynak kesin konuşmuyorsa başlık ve kart da kesin konuşmasın
+        if kok in kay and (kok not in kaynak.sade(k["baslik"]) or kok not in baslik_kart.replace(kaynak.sade(k["baslik"]), "")):
+            s.append(f"kaynakta \"{kok}\" diyor: hem baslik'ta hem kartta (ust, vurgu ya da yaprak) bu belirtilmeli, olmuş bitmiş gibi yazma")
     if kaynak.ATLA.search(kaynak.kucuk(k["baslik"])):
         s.append("elenen konu")
     return s
