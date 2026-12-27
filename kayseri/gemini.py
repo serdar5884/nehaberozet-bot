@@ -9,8 +9,8 @@ import time
 import requests
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
-YAZAN = [m.strip() for m in os.getenv("GEMINI_YAZAN", "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite").split(",")]
-DENETLEYEN = [m.strip() for m in os.getenv("GEMINI_DENETLEYEN", "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite").split(",")]
+YAZAN = [m.strip() for m in os.getenv("GEMINI_YAZAN", "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.8-flash").split(",")]
+DENETLEYEN = [m.strip() for m in os.getenv("GEMINI_DENETLEYEN", "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.8-flash").split(",")]
 KULLANIM = []          # (model, girdi token, çıktı token)
 
 
@@ -30,7 +30,7 @@ def sor(istek, modeller):
             try:
                 r = requests.post(API.format(model), timeout=60, headers={"x-goog-api-key": anahtar}, json={
                     "contents": [{"role": "user", "parts": [{"text": istek}]}],
-                    "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192}})
+                    "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192, "thinkingConfig": {"thinkingLevel": "low"}}})
             except requests.RequestException as e:
                 son = type(e).__name__
                 print(f"[gemini] {model}: {son} ({time.time() - t0:.0f} sn)")
@@ -50,7 +50,8 @@ def sor(istek, modeller):
             KULLANIM.append((model, u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0)))
             try:
                 t = "".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"] if not p.get("thought"))
-                return json.loads(t[min(i for i in (t.find("{"), t.find("[")) if i >= 0):t.rfind("}" if t.rfind("}") > t.rfind("]") else "]") + 1])
+                v = json.loads(t[min(i for i in (t.find("{"), t.find("[")) if i >= 0):max(t.rfind("}"), t.rfind("]")) + 1])
+                return {"olaylar": v} if isinstance(v, list) else v
             except Exception as e:
                 son = f"{model}: cevap okunamadı ({type(e).__name__})"
                 print(f"[gemini] {son}")
