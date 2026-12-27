@@ -456,7 +456,7 @@ def turkiye_sec(items):
     n = 1 if len(tr) >= FLASH_EN_AZ else max(1, FLASH_EN_AZ - len(tr))
     dunya = [x for x in dunya if p(x) >= (DUNYA_MIN if len(tr) >= FLASH_EN_AZ else 7)][:n]
     print(f"[seçim] güçlü Türkiye haberi {len(tr)}, dünya haberi {len(dunya)}")
-    return tr[:FLASH_ITEMS * 2] + dunya, len(tr)
+    return tr[:FLASH_ITEMS + 2] + dunya, len(tr)
 
 
 def rank_news(items, keep, turkiye=False):
@@ -532,7 +532,7 @@ def flas_adaylari(news):
 def summarize_flash(news, adet=0, dunya=1):
     """adet: seçilecek haber sayısı; dunya: listedeki dünya haberi sayısı."""
     adet = adet or FLASH_ITEMS
-    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için {adet} haber seç
+    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için TAM {adet} haber seç, fazlasını yazma
 (aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
 SEÇİM KURALLARI:
 - En az {adet - dunya} haber TÜRKİYE'de geçen ya da Türkiye'de yaşayanları doğrudan etkileyen haber olsun.
@@ -2425,6 +2425,8 @@ def main():
             sys.exit("Haber bulunamadı.")
         insta.KAYNAK[:] = sorted({x.get("kaynak") for x in flat if x.get("kaynak")})
         res = turkey_first(summarize_flash(flat, adet, dunya), "maddeler", "kartlar")
+        if len(res.get("kartlar") or []) == len(res.get("maddeler") or []):     # Claude bazen istenenden çok haber yazıyor
+            res["kartlar"], res["maddeler"] = res["kartlar"][:adet], res["maddeler"][:adet]
         res["maddeler"] = tamamla(res.get("maddeler", []))
         tweets = build_flash(res["maddeler"][:X_FLASH_ITEMS], clean_tags(res.get("etiketler")))  # X: en önemli 4
         if not res.get("manset") and res.get("kartlar"):
