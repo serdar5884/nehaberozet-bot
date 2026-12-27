@@ -436,7 +436,8 @@ BU LİSTEDEN TÜRKİYE AĞIRLIKLI BİR GÖNDERİ SEÇİLECEK. Türkiye haberleri
 8-10: ülke genelini etkileyen karar/zam/afet, çok yaralılı ya da ölümlü büyük olay, büyük maç sonucu.
 6-7:  yaralı/ölü olan kaza, yangın, patlama; mahsur kalanların kurtarılması; Meteoroloji'nin kuvvetli yağış, kar, fırtına uyarısı;
       büyük operasyon; ulaşım, sağlık, eğitim, fiyat haberi; Türkiye'deki uluslararası büyük spor olayı; herkesin merak edeceği ilginç olay.
-4:    ilgi çekmeyen küçük yerel olay, siyasetçinin sıradan açıklaması. 1-3: tören, ziyaret, atama, kutlama, reklam, tanıtım.
+4:    ilgi çekmeyen küçük yerel olay, siyasetçinin sıradan açıklaması, yalnız sektörü ilgilendiren teknik karar (lisans bedeli,
+      tebliğ, limit, ihale). 1-3: tören, ziyaret, atama, kutlama, reklam, tanıtım.
 "tr" alanı: olay Türkiye'de geçiyorsa ya da Türkiye'de yaşayanları doğrudan etkiliyorsa true (Türk takımının/sporcusunun maçı dahil).
 Yurt dışındaki olay, Türkiye'nin yalnızca kınadığı ya da yorum yaptığı dış olay ve yabancı şirket haberi false.
 "olay" alanı: olayın yer + konu etiketi, 2-3 kelime, küçük harf (ör. "pendik patlama"). AYNI olayı anlatan bütün haberlere AYNI etiketi yaz."""
@@ -2425,8 +2426,12 @@ def main():
             sys.exit("Haber bulunamadı.")
         insta.KAYNAK[:] = sorted({x.get("kaynak") for x in flat if x.get("kaynak")})
         res = turkey_first(summarize_flash(flat, adet, dunya), "maddeler", "kartlar")
-        if len(res.get("kartlar") or []) == len(res.get("maddeler") or []):     # Claude bazen istenenden çok haber yazıyor
-            res["kartlar"], res["maddeler"] = res["kartlar"][:adet], res["maddeler"][:adet]
+        res["kartlar"] = (res.get("kartlar") or [])[:adet]         # Claude bazen istenenden çok haber yazıyor
+        metin = [k.get("metin") for k in res["kartlar"]]
+        if metin and all(metin) and len(set(metin)) == len(metin):  # açıklamada yalnız karttaki haberler, aynı sırayla
+            res["maddeler"] = metin
+        else:
+            res["maddeler"] = (res.get("maddeler") or [])[:adet]
         res["maddeler"] = tamamla(res.get("maddeler", []))
         tweets = build_flash(res["maddeler"][:X_FLASH_ITEMS], clean_tags(res.get("etiketler")))  # X: en önemli 4
         if not res.get("manset") and res.get("kartlar"):
