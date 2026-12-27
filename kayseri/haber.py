@@ -42,6 +42,13 @@ Her olay için:
   simge şunlardan biri: {simgeler}
 - "ses": videoda okunacak 2-3 cümle, 25-40 kelime, "Son dakika" deme
 - "baslik": açıklamanın ilk satırı, en çok 90 karakter, yalnız ilk harf ve özel adlar büyük   - "ozet": açıklama metni, 3-5 tam cümle (kim, ne, nerede, ne zaman, sonuç)
+KART DİLİ: "ust" + "vurgu" tek başına okununca doğru ve anlaşılır olmalı. Her maddede ust + vurgu + alt sırayla okununca TEK düzgün Türkçe cümle olmalı;
+kopuk etiket yazma ("Antalya kampı / Ömer Erdoğan / dahil olacak" YANLIŞ), "vurgu" cümlenin en önemli parçasıdır, aynı adı tekrarlama.
+İYİ ÖRNEK (yalnız biçim için, bilgisini kullanma):
+{{"ust": "Talas'ta su kesintisi", "vurgu": "8 saat sürecek", "yaprak": ["Planlı", "bakım"], "maddeler": [
+ {{"simge": "su", "ust": "Kesinti sabah", "vurgu": "09.00'da başlayacak", "alt": ""}},
+ {{"simge": "yer", "ust": "Bahçelievler ile", "vurgu": "3 mahalle", "alt": "etkilenecek"}},
+ {{"simge": "duyuru", "ust": "Vatandaşlara", "vurgu": "su depolayın", "alt": "çağrısı yapıldı"}}]}}
 SADECE JSON: {{"olaylar": [ ... ]}}
 
 PAYLAŞILANLAR: {gecmis}
@@ -57,7 +64,8 @@ GÖNDERİ: {gonderi}
 Her cümleyi ve her kart satırını kaynaklarla karşılaştır. SADECE JSON döndür:
 {{"desteksiz": ["kaynakta açıkça yazmayan ya da çelişen her ifade"], "kayseri": olay Kayseri ilinde mi ya da Kayseri kurumuyla mı ilgili (true/false),
 "kesin": olay gerçekleşmiş ya da resmen duyurulmuş mu, BAŞLIK ve KART da kaynağın kesinlik derecesini doğru yansıtıyor mu; kaynak "prensipte anlaştı" derken gönderi "getirildi" diyorsa false (true/false), "eski": olay 36 saatten eski mi (true/false),
-"uygunsuz": mağdur/şüpheli adı, çocuk, intihar, cinsel içerik, hakaret, siyasi taraf var mı (true/false), "anlasilir": Türkçesi düzgün mü (true/false)}}"""
+"uygunsuz": mağdur/şüpheli adı, çocuk, intihar, cinsel içerik, hakaret, siyasi taraf var mı (true/false), "anlasilir": Türkçesi düzgün mü ve her kart satırı tek başına anlamlı, doğru bir cümle mi; kopuk etiketler varsa false (true/false),
+"oneri": "anlasilir ya da kesin false ise neyin nasıl düzeltileceği, tek cümle"}}"""
 
 
 DUZELT = """Aşağıdaki haber gönderisinde denetçi sorun buldu. Yalnız sorunlu yerleri KAYNAKLAR'a göre düzelt; metinde olmayan hiçbir şey ekleme.
@@ -96,6 +104,9 @@ def kod_denetimi(k, olay, simdi):
         return ["tarih okunamadı"]
     if not (simdi.date() - datetime.timedelta(days=1) <= k["tarih"] <= simdi.date() + datetime.timedelta(days=2)):
         s.append(f"olay tarihi yakın değil: {k['tarih']}")
+    for m in k.get("maddeler") or []:
+        for a in ("ust", "vurgu", "alt"):
+            m[a] = str(m.get(a) or "").strip(" .,;:-")
     if len(k.get("maddeler") or []) < 2 or len(k.get("yaprak") or []) != 2 or not all(k.get(a) for a in ("ust", "vurgu", "ses", "baslik", "ozet")):
         return s + ["eksik alan"]
     if len(k["ust"]) > 34 or len(k["vurgu"]) > 26 or any(len(str(m.get(a) or "")) > 26 for m in k["maddeler"] for a in ("ust", "vurgu", "alt")):
@@ -127,7 +138,8 @@ def _denetle(k, olay, simdi):
     d = gemini.sor(DENET.format(simdi=simdi.strftime("%d.%m.%Y %H:%M"), kaynaklar=json.dumps(olay["metinler"], ensure_ascii=False),
                                 gonderi=json.dumps(_duz(k) + ["olay tarihi: " + str(k["tarih"])], ensure_ascii=False)), gemini.DENETLEYEN)
     return [f"denetim: {x}" for x in (d.get("desteksiz") or [])] + [f"denetim: {a} = {d.get(a)}" for a, iyi in (
-        ("kayseri", True), ("kesin", True), ("eski", False), ("uygunsuz", False), ("anlasilir", True)) if d.get(a) is not iyi]
+        ("kayseri", True), ("kesin", True), ("eski", False), ("uygunsuz", False), ("anlasilir", True)) if d.get(a) is not iyi] + (
+        [f"öneri: {d['oneri']}"] if d.get("oneri") and (d.get("anlasilir") is not True or d.get("kesin") is not True) else [])
 
 
 def sec(simdi, saat, gecmis):

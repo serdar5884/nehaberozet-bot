@@ -9,7 +9,7 @@ import time
 import requests
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
-YAZAN = [m.strip() for m in os.getenv("GEMINI_YAZAN", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",")]
+YAZAN = [m.strip() for m in os.getenv("GEMINI_YAZAN", "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite").split(",")]
 DENETLEYEN = [m.strip() for m in os.getenv("GEMINI_DENETLEYEN", "gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite").split(",")]
 KULLANIM = []          # (model, girdi token, çıktı token)
 
@@ -27,7 +27,7 @@ def sor(istek, modeller):
     for model in modeller:
         for deneme in range(2):
             try:
-                r = requests.post(API.format(model), timeout=45, headers={"x-goog-api-key": anahtar}, json={
+                r = requests.post(API.format(model), timeout=60, headers={"x-goog-api-key": anahtar}, json={
                     "contents": [{"role": "user", "parts": [{"text": istek}]}],
                     "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192}})
             except requests.RequestException as e:
