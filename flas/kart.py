@@ -27,13 +27,13 @@ SIMGE = {"duyuru": 983270, "takvim": 986647, "asagi": 984878, "para": 983474, "s
          "yagmur": 984470, "firtina": 984477, "tarim": 985234, "yol": 984162, "uyari": 983078, "meclis": 983152, "fabrika": 983567}
 KAT_SIMGE = {"Ekonomi": "para", "Spor": "spor", "Siyaset": "meclis"}
 # fotoğrafı bulunamayan haberde konuya uygun simge (manşetteki kelimeye göre, ilk eşleşen)
-KONU_SIMGE = [(r"deprem", "deprem"), (r"patlama|yangın|alev", "yangin"), (r"kaza|çarpış|devril", "kaza"),
+KONU_SIMGE = [(r"deprem", "deprem"), (r"patlama|yangın|alev", "yangin"), (r"kaza(?!n)|çarpış|devril", "kaza"),
               (r"okul|öğrenci|öğretmen|üniversite|sınav|\byks\b|\blgs\b", "okul"), (r"\bkar\b|buzlanma|don uyarısı", "kar"),
-              (r"yağış|yağmur|\bsel\b", "yagmur"), (r"fırtına|rüzgar", "firtina"), (r"hastane|sağlık|aşı|ilaç|salgın|doktor", "saglik"),
+              (r"yağış|yağmur|\bsel\b", "yagmur"), (r"fırtına|rüzgar", "firtina"), (r"hastane|sağlık|aşı\b|aşısı|ilaç|salgın|doktor", "saglik"),
               (r"gözaltı|tutukla|operasyon|yakalan", "operasyon"), (r"dava|mahkeme|ceza|yargı|soruşturma|savcı", "adliye"),
               (r"saldırı|füze|savaş|çatışma|bomba|hedef al|\basker", "uyari"), (r"polis|jandarma", "polis"),
-              (r"protesto|gösteri|grev|miting|nüfus", "insanlar"), (r"uçak|uçuş|havalimanı", "ucak"), (r"tren|metro|ray", "tren"),
-              (r"elektrik", "elektrik"), (r"baraj|\bsu\b", "su"), (r"zam|lira|maaş|ücret|faiz|enflasyon|emekli|vergi|altın|dolar", "para"),
+              (r"protesto|gösteri|grev|miting|nüfus", "insanlar"), (r"uçak|uçuş|havalimanı", "ucak"), (r"tren|metro", "tren"),
+              (r"elektrik", "elektrik"), (r"baraj|\bsu\b", "su"), (r"zam(?!an)|lira|maaş|ücret|faiz|enflasyon|emekli|vergi|altın(?!d|c)|dolar", "para"),
               (r"çiftçi|tarım|hasat", "tarim"), (r"otoyol|köprü|trafik", "yol"), (r"meclis|tbmm|bakanlı|cumhurbaşkan|parti", "meclis"),
               (r"üretim|fabrika|ihracat", "fabrika")]
 
@@ -42,7 +42,7 @@ def konu_simge(k):
     if k.get("kategori") == "Spor":
         return "spor"
     b = str(k.get("baslik", "")).replace("I", "ı").replace("İ", "i").lower()
-    return next((s for r, s in KONU_SIMGE if re.search(r, b)), KAT_SIMGE.get(k.get("kategori"), "duyuru"))
+    return next((s for r, s in KONU_SIMGE if re.search(rf"\b(?:{r})", b)), KAT_SIMGE.get(k.get("kategori"), "duyuru"))
 
 
 def ust(t):
