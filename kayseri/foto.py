@@ -67,7 +67,7 @@ def _kisi(ad, m):
     if not a or not a["foto"] or a["riskli"]:
         return []
     pg = next(iter(bot._wget("https://commons.wikimedia.org/w/api.php", params={
-        "action": "query", "titles": "File:" + a["foto"][0], "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 1000,
+        "action": "query", "titles": "File:" + a["foto"][0], "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 1280,
         "format": "json"}).json()["query"]["pages"].values()))
     ii = (pg.get("imageinfo") or [{}])[0]
     meta = ii.get("extmetadata", {})
