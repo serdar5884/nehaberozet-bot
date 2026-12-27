@@ -1,7 +1,7 @@
 """Kayseri ortak gönderisinin onay akışı. Tamamı ücretsiz: Gemini ücretsiz katman + GitHub.
 
   python -m kayseri.onay hazirla   haber seç, videoyu üret, geçici dala koy, Serdar'a GitHub konusu (issue) aç. PAYLAŞMAZ.
-  python -m kayseri.onay cevap     konuya yazılan cevabı uygular: "Gönder" -> ortak Reels, "Geç" -> silinir.
+  python -m kayseri.onay cevap     konuya yazılan cevabı uygular: "Gönder" -> ortak Reels + hikâye, "Geç" -> silinir.
 
 Onaysız hiçbir video paylaşılmaz (Serdar, 27 Ara 2026: "ama önce benim onayımı al"). Cevabın depo sahibinden geldiğine hem kayseri.yml
 hem bu dosya bakar. DRY_RUN=1: konu açmaz, dal açmaz, paylaşmaz.
@@ -69,7 +69,7 @@ def hazirla():
                     "message": "Kayseri onay dosyası", "branch": dal, "content": base64.b64encode(f.read()).decode()})
         adres = f"https://github.com/{depo}/raw/{dal}/onay/"
         k = insta._gh("POST", "issues", "onay konusu", json={"title": f"Kayseri onayı: {s['baslik']}", "labels": [ETIKET], "assignees": [depo.split("/")[0]], "body": "\n\n".join([
-            f"@{depo.split('/')[0]} paylaşmam için bu konuya **Gönder** yaz, istemiyorsan **Geç** yaz. Cevap gelmezse {OMUR_SAAT} saat sonra silinir.",
+            f"@{depo.split('/')[0]} paylaşmam için bu konuya **Gönder** yaz, istemiyorsan **Geç** yaz. "Gönder" dersen @\u200bnehaberozet'te hem ortak Reels hem hikâye olarak çıkar. Cevap gelmezse {OMUR_SAAT} saat sonra silinir.",
             f"**[Videoyu aç]({adres}kayseri.mp4)**", f"![kapak]({adres}kayseri_kapak.jpg)", "**Açıklama**\n\n```\n" + s["metin"].replace("```", "") + "\n```",
             "**Haberin kaynakları**\n\n" + "\n".join(f"- {x}" for x in s["kaynaklar"]), f"<!-- dal:{dal} -->"])})
     except Exception:
@@ -135,7 +135,39 @@ def cevap():
     except Exception:
         pass
     print(f"[onay] ✅ ortak Reels paylaşıldı (medya id: {mid})")
-    _konu_yaz(no, f"Paylaşıldı, @\u200b{haber.HESAP} sayfasına ortaklık daveti gitti. {link}", True)
+    try:                                                  # Reels çıktı: aynı onayla hikâye de çıkar (Serdar, 27 Ara 2026); olmazsa Reels durur
+        hikaye(f"{klasor}/kayseri.mp4")
+        ek = "Hikâye olarak da paylaşıldı."
+    except Exception as e:
+        print("[onay] hikâye olmadı:", insta._gizle(e)[:250])
+        ek = "Hikâye paylaşılamadı, istersen gönderiden elle ekleyebilirsin."
+    _konu_yaz(no, f"Paylaşıldı, @\u200b{haber.HESAP} sayfasına ortaklık daveti gitti. {ek} {link}", True)
+
+
+def hikaye(video):
+    """Aynı videoyu @nehaberozet hikâyesi yapar, Kayseri sayfasını etiketler (onlar da kendi hikâyesine ekleyebilsin).
+    Yalnız Reels yayınlandıktan SONRA çağrılır. Dönüş: (medya id, etiketlendi mi)."""
+    uid, son = insta._user_id(), None
+    for etiketli in (True, False):                        # etiket kabul edilmezse hikâye etiketsiz çıkar
+        veri = {"media_type": "STORIES", "upload_type": "resumable", "access_token": insta.IG_TOKEN}
+        if etiketli:
+            veri["user_tags"] = json.dumps([{"username": haber.HESAP}])
+        try:
+            j = insta._check(requests.post(f"{insta.API}/{uid}/media", timeout=60, data=veri), "hikâye")
+            with open(video, "rb") as f:
+                r = requests.post(j.get("uri") or f"{insta.RUPLOAD}/{j['id']}", data=f.read(), timeout=300, headers={
+                    "Authorization": f"OAuth {insta.IG_TOKEN}", "offset": "0", "file_size": str(os.path.getsize(video))})
+            insta._check(r, "hikâye video yükleme")
+            insta._wait(j["id"], 60, 5)
+        except Exception as e:                            # henüz yayınlanmadı: etiketsiz yeniden denenebilir
+            son = e
+            print("[onay] hikâye hazırlanamadı:", insta._gizle(e)[:250])
+            continue
+        mid = insta._check(requests.post(f"{insta.API}/{uid}/media_publish", timeout=90,
+                                         data={"creation_id": j["id"], "access_token": insta.IG_TOKEN}), "hikâye yayınlama")["id"]
+        print(f"[onay] ✅ hikâye paylaşıldı (medya id: {mid}, etiket {'var' if etiketli else 'yok'})")
+        return mid, etiketli
+    raise son
 
 
 def ortak_yukle(video, kapak, metin):
