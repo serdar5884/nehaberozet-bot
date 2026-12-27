@@ -48,7 +48,7 @@ jobs:
         env:            # bu adımda Instagram ve Claude anahtarı bilerek yok
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MODE: flash
-        run: python -u -m kayseri.haber
+        run: KAYSERI_SAAT=20 python -u -m kayseri.haber
       - if: always() && steps.butce.outputs.devam == '1' && inputs.dry_run != '1' && hashFiles('kayseri_gecmis.json') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
