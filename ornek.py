@@ -11,14 +11,14 @@ res = {"kanca": "Sarıyer'de zincirleme kaza", "soru": "", "arama": ["Sarıyer k
   "Meteoroloji; Antalya, Muğla, Mersin, Burdur ve Isparta'nın bazı ilçeleri için bugün sarı kodlu kuvvetli yağış uyarısı yaptı.",
   "Pendik'te 5 katlı binanın giriş katındaki iş yerinde patlama oldu; 1'i ağır 4 kişi yaralandı, 12 daire tahliye edildi.",
   "Afyonkarahisar'da Sultan Dağları'nda yoğun kar nedeniyle mahsur kalan 4 dağcıyı jandarma ve AFAD ekipleri kurtardı.",
-  "Kadınlar Türkiye Kupası finalinde Galatasaray ile Fenerbahçe bugün saat 18.00'de Kocaeli'de karşılaşacak.",
+  "Basketbolda Kadınlar Türkiye Kupası finalinde Galatasaray ile Fenerbahçe bugün saat 18.00'de Kocaeli'de karşılaşacak.",
   "Beyrut'ta Hizbullah destekçilerinin protestosu nedeniyle havalimanındaki öğleden önceki uçuşlar askıya alındı."],
  "kartlar": [
-  k("Gündem", "Sarıyer'de zincirleme kaza: 9 yaralı", "9 yaralı", "ambulance emergency night", "ambulance", "traffic accident road", ["Sarıyer"], ciddi=True, saat="27.12 07:03", sondakika=True),
+  k("Gündem", "Sarıyer'de zincirleme kaza: 9 yaralı", "9 yaralı", "car accident damaged car", "car", "broken windshield car", ["Sarıyer"], ciddi=True, saat="27.12 07:03", sondakika=True),
   k("Gündem", "Beş ile sarı kodlu kuvvetli yağış uyarısı", "kuvvetli yağış uyarısı", "heavy rain storm street", "rain", "storm clouds rain", ["Antalya"]),
-  k("Gündem", "Pendik'te iş yerinde patlama: 1'i ağır 4 yaralı", "4 yaralı", "fire truck emergency", "fire truck", "firefighters street", ["Pendik"], ciddi=True),
+  k("Gündem", "Pendik'te iş yerinde patlama: 1'i ağır 4 yaralı", "4 yaralı", "broken window glass shards", "glass", "rubble debris bricks", ["Pendik"], ciddi=True),
   k("Gündem", "Karda mahsur kalan 4 dağcı kurtarıldı", "4 dağcı kurtarıldı", "snow mountain climbers", "snow", "snowy mountain winter", ["Sultan Dağları", "Afyonkarahisar"]),
-  k("Spor", "Türkiye Kupası'nda bugün final: Galatasaray Fenerbahçe", "Galatasaray Fenerbahçe", "basketball hoop court", "basketball", "basketball ball", []),
+  k("Spor", "Kadın basketbolunda kupa finali bugün: Galatasaray Fenerbahçe", "Galatasaray Fenerbahçe", "basketball hoop court", "basketball", "basketball ball", []),
   k("Dünya", "Beyrut'ta protesto nedeniyle uçuşlar askıya alındı", "uçuşlar askıya alındı", "airplane airport runway", "airplane", "airport terminal", ["Beirut–Rafic Hariri International Airport"], turkiye=False)]}
 insta.KAYNAK[:] = ["AA", "DHA", "Meteoroloji Genel Müdürlüğü"]
 bot.metin_bagla(res)
