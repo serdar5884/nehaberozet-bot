@@ -11,6 +11,7 @@ import requests
 API = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 YAZAN = [m.strip() for m in os.getenv("GEMINI_YAZAN", "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.8-flash").split(",")]
 DENETLEYEN = [m.strip() for m in os.getenv("GEMINI_DENETLEYEN", "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.8-flash").split(",")]
+_KUSKUN = set()        # bu çalışmada zaman aşımına uğrayan / yoğun olan modeller: bir daha beklenmez
 KULLANIM = []          # (model, girdi token, çıktı token)
 
 
@@ -24,16 +25,17 @@ def sor(istek, modeller):
     if not anahtar:
         raise SinirDoldu("GEMINI_API_KEY yok")
     son = ""
-    for model in modeller:
+    for model in sorted(modeller, key=lambda m: m in _KUSKUN):       # sıra korunur, takılan modeller sona geçer
         for deneme in range(2):
             t0 = time.time()
             try:
-                r = requests.post(API.format(model), timeout=60, headers={"x-goog-api-key": anahtar}, json={
+                r = requests.post(API.format(model), timeout=40, headers={"x-goog-api-key": anahtar}, json={
                     "contents": [{"role": "user", "parts": [{"text": istek}] if isinstance(istek, str) else istek}],
                     "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192, "thinkingConfig": {"thinkingLevel": "low"}}})
             except requests.RequestException as e:
                 son = type(e).__name__
                 print(f"[gemini] {model}: {son} ({time.time() - t0:.0f} sn)")
+                _KUSKUN.add(model)
                 break                                        # cevap vermeyen modelde bekleme, sıradakine geç
             if r.status_code in (429, 403, 404, 400):       # sınır dolu / model yok: sıradaki model
                 son = f"{model}: {r.status_code} {_hata(r)}"
@@ -42,7 +44,8 @@ def sor(istek, modeller):
             if not r.ok:
                 son = f"{model}: {r.status_code}"
                 print(f"[gemini] {son}")
-                time.sleep(6)
+                _KUSKUN.add(model)
+                time.sleep(4)
                 continue
             print(f"[gemini] {model}: {time.time() - t0:.0f} sn")
             j = r.json()

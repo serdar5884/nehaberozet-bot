@@ -12,6 +12,7 @@ import bot
 from kayseri import gemini, kaynak
 
 EN_COK = 2
+_GENEL = re.compile(r"^\s*kayseri(\s+(province|city|turkey|türkiye|ili|merkez))?\s*$", re.I)      # "Kayseri" diye aranırsa ilgisiz manzara çıkıyor
 
 KIMLIK = """Haber metni: {metin}
 Haberde adı geçen kişi: {ad}
@@ -65,21 +66,32 @@ def _kisi(ad, m):
     print(f"[foto] kişi '{ad}': {a and a['tanim']} | fotoğraf {'var' if a and a['foto'] else 'yok'}")
     if not a or not a["foto"] or a["riskli"]:
         return []
-    return [dict(x, tur="kisi", ad=f"{ad} ({a['tanim']})") for x in bot._indir(bot._commons({"titles": "File:" + a["foto"][0]}), 900, 1)]
+    pg = next(iter(bot._wget("https://commons.wikimedia.org/w/api.php", params={
+        "action": "query", "titles": "File:" + a["foto"][0], "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 1000,
+        "format": "json"}).json()["query"]["pages"].values()))
+    ii = (pg.get("imageinfo") or [{}])[0]
+    meta = ii.get("extmetadata", {})
+    lic = bot._meta(meta, "LicenseShortName")
+    if not bot._free_license(lic) or bot._ajans_mi(meta) or min(ii.get("width", 0), ii.get("height", 0)) < 300:
+        print(f"[foto] portre uygun değil: {lic} {ii.get('width')}x{ii.get('height')}")
+        return []
+    return bot._indir([{"tur": "kisi", "pageid": pg.get("pageid"), "info": ii, "ad": f"{ad} ({a['tanim']})", "aciklama": a["foto"][0],
+                        "kaynak": bot._kaynak(meta, lic, pg.get("pageid"))}], 900, 1)
 
 
 def bul(k, olay):
     """[{dosya, kart (künye), tam (künye + adres), ad}] en çok EN_COK fotoğraf. Hata olursa boş."""
     f = k.get("foto") or {}
     ham = kaynak.sade(" ".join(x["baslik"] + " " + x["metin"] for x in olay["metinler"]))
-    m = {"baslik": k["baslik"], "metin": k["ozet"], "kategori": "Gündem", "turkiye": True, "gercek": [str(x) for x in f.get("yer") or []][:3], "yer": ""}
+    m = {"baslik": k["baslik"], "metin": k["ozet"], "kategori": "Gündem", "turkiye": True, "yer": "",
+         "gercek": [str(x) for x in f.get("yer") or [] if not _GENEL.match(str(x))][:3]}
     gecen, gorulen = [], set()
     try:
         for ad in [str(x) for x in f.get("kisi") or []][:2]:
             if all(w in ham for w in kaynak.sade(ad).split()):            # yalnız haberde adı geçen kişi
                 gecen += _denetle(m, _kisi(ad, m))
         diger = bot.gercek_adaylari(m, 910, 4)
-        for i, q in enumerate([str(x) for x in f.get("arama") or []][:2]):
+        for i, q in enumerate([str(x) for x in f.get("arama") or [] if not _GENEL.match(str(x))][:2]):
             diger += [a for a in bot.place_photo(q, 920 + i, 2) if a["pageid"] not in {d["pageid"] for d in diger}]
         gecen += _denetle(m, diger[:6])
     except Exception as e:
