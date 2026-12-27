@@ -32,7 +32,11 @@ from requests_oauthlib import OAuth1
 
 import brand
 import insta
-from flas import video as flas_video
+try:
+    from flas import video as flas_video     # gün içi Reels'in son dakika tasarımı
+except Exception as _e:                      # tasarım açılamazsa bot eski sarı kartlarla çalışmaya devam eder
+    print(f"[flas] ⚠️ son dakika tasarımı yüklenemedi: {_e}")
+    flas_video = None
 
 PIXABAY_KEY = os.getenv("PIXABAY_API_KEY", "")  # haber kartı fotoğrafları (ücretsiz)
 PEXELS_KEY = os.getenv("PEXELS_API_KEY", "")    # isteğe bağlı yedek kaynak
@@ -1959,7 +1963,13 @@ def instagram_post(ig):
     flas = MODE == "flash" and bool(FLAS)
     if IG_REELS and cards:
         try:
-            reel = flas_video.uret(sys.modules[__name__], FLAS, os.path.join(HERE, "_reel.mp4"), REEL_HOOK[0] if REEL_HOOK else "") if flas else make_reel(cards, os.path.join(HERE, "_reel.mp4"), top, REEL_TEXTS)
+            if flas:
+                try:
+                    reel = flas_video.uret(sys.modules[__name__], FLAS, os.path.join(HERE, "_reel.mp4"), REEL_HOOK[0] if REEL_HOOK else "")
+                except Exception as e:
+                    print(f"[flas] ⚠️ yeni video hazırlanamadı, eski düzenle deneniyor: {e}")
+            if not reel:
+                reel = make_reel(cards, os.path.join(HERE, "_reel.mp4"), top, REEL_TEXTS)
             print(f"[insta] Reels videosu hazır: {reel}")
         except Exception as e:
             print(f"[insta] ⚠️ Reels videosu hazırlanamadı: {e}")
@@ -2059,7 +2069,7 @@ def instagram_flash(res, tags):
     cards = siyaset_sona(cards)
     cards, REEL_HOOK[:] = kanca_uydur(cards, REEL_HOOK[0] if REEL_HOOK else "")
     slides, FLAS[:] = [], []
-    if FLAS_TASARIM and cards:
+    if FLAS_TASARIM and flas_video and cards:
         try:
             slides = flas_kartlari(cards[:8])
         except Exception as e:      # yeni tasarım hata verirse paylaşım durmasın
