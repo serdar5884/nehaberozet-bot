@@ -1,9 +1,8 @@
-"""@kayseri.guncelhaber38 için Kayseri son dakika videosu hazırlar. HİÇBİR YERDE PAYLAŞMAZ, kimseye göndermez.
+"""Kayseri son dakika ortak gönderisi: @nehaberozet paylaşır, @kayseri.guncelhaber38 ortak davet edilir. Bu dosya yalnız HAZIRLAR, paylaşmaz.
 
-Video, kapak ve açıklama _kayseri/ klasörüne yazılır; sayfaya mesaj ancak Serdar o videoyu onaylayınca gider (Serdar, 27 Ara 2026).
-Videoda ve açıklamada bizim sayfamızın adı, logosu, linki geçmez. Her çalışmada en çok 1, günde en çok GUNLUK_SINIR haber. Adımlar:
+Video, kapak ve açıklama _kayseri/ klasörüne yazılır; onay ve paylaşım kayseri/onay.py'de. Her çalışmada en çok 1, günde en çok GUNLUK_SINIR haber. Adımlar:
   topla ve doğrula (kaynak.py) -> Gemini seçer ve yazar -> kod denetimi (rakam, isim, tarih kaynakta var mı)
-  -> ikinci Gemini denetimi (sorun varsa bir kez düzelttirilir) -> tasarım/video.  Bir adım bile geçmezse video yok.
+  -> ikinci Gemini denetimi (sorun varsa düzelttirilir) -> serbest lisanslı fotoğraf (foto.py) -> tasarım/video.  Bir adım bile geçmezse video yok.
 
   python -m kayseri.haber
 Ayarlar: KAYSERI_GUNLUK (3), KAYSERI_SAAT (kaç saatlik haber; boşsa saate göre)
@@ -16,7 +15,7 @@ import re
 from kayseri import gemini, kart, kaynak
 
 TR = kaynak.TR
-HESAP = "kayseri.guncelhaber38"
+HESAP, BIZ = "kayseri.guncelhaber38", "nehaberozet"
 GUNLUK_SINIR = int(os.getenv("KAYSERI_GUNLUK") or 3)
 GECMIS = "kayseri_gecmis.json"
 EN_AZ_PUAN = 6
@@ -187,9 +186,9 @@ def aciklama(k, olay, etiket):
     return "\n\n".join([
         f"{'🚨' if etiket == 'SON DAKİKA' else '📍'} {etiket}{' | KAYSERİ' if etiket == 'SON DAKİKA' else ''}\n{k['baslik']}", k["ozet"],
         f"🗓 {t.day} {kart.AYLAR[t.month - 1].replace('I', 'ı').replace('İ', 'i').capitalize()} {t.year}",
-        f"🔔 Kayseri'den gelişmeler için @{HESAP} sayfasını takip et",
+        f"🤝 @{HESAP} ile @{BIZ} ortak gönderisi\n🔔 Kayseri'den gelişmeler için iki sayfayı da takip et\n🔗 NeHaberÖzet: instagram.com/{BIZ}",
         "Kaynak: " + ", ".join(siteler),
-        *(["📷 Arşiv fotoğrafı (kırpıldı): " + "\n".join(f["tam"] for f in k["fotolar"])] if k.get("fotolar") else []), "#kayseri #kayserihaber #sondakika #kayserisondakika"])[:2150]
+        *(["📷 Arşiv fotoğrafı (kırpıldı): " + "\n".join(f["tam"] for f in k["fotolar"])] if k.get("fotolar") else []), "#kayseri #kayserihaber #sondakika #kayserisondakika #nehaberözet"])[:2150]
 
 
 def main():
@@ -216,10 +215,13 @@ def main():
     print("---- açıklama ----\n" + metin)
     with open(f"{CIKTI}/aciklama.txt", "w", encoding="utf-8") as f:
         f.write(metin)
-    print("---- kaynaklar ----\n" + "\n".join(f"{h['site']}: {h['baslik']} ({h['t']:%d.%m %H:%M}) {h['link']}" for h in olay["haberler"]))
+    kaynaklar = [f"{h['site']}: {h['baslik']} ({h['t']:%d.%m %H:%M}) {h['link']}" for h in olay["haberler"]]
+    print("---- kaynaklar ----\n" + "\n".join(kaynaklar))
+    json.dump({"t": simdi.isoformat(), "baslik": k["baslik"]}, open(f"{CIKTI}/bilgi.json", "w", encoding="utf-8"), ensure_ascii=False)
     gecmis.append({"t": simdi.isoformat(), "baslik": k["baslik"], "kaynak_basliklar": [h["baslik"] for h in olay["haberler"]]})
     json.dump(gecmis, open(GECMIS, "w", encoding="utf-8"), ensure_ascii=False)
-    print("[kayseri] video hazır, onay bekliyor (paylaşılmadı, gönderilmedi)")
+    print("[kayseri] video hazır, onay bekliyor (paylaşılmadı)")
+    return {"baslik": k["baslik"], "metin": metin, "kaynaklar": kaynaklar}
 
 
 if __name__ == "__main__":
