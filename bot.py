@@ -200,9 +200,10 @@ def fetch(sources, hours, limit=30, seen=None):
     return items[:limit]
 
 
-def collect(hours):
+def collect(hours, limit=30, yedek=False):
+    """yedek=True: yedek kaynaklar da baştan katılır (Türkiye haberi az olduğunda)."""
     seen = set()
-    news = {c: fetch(src, hours, seen=seen) for c, src in SOURCES.items()}
+    news = {c: fetch(src + (BACKUP.get(c, []) if yedek else []), hours, limit=limit, seen=seen) for c, src in SOURCES.items()}
     for c, src in BACKUP.items():       # ajanslardan az haber geldiyse yedek kaynaklarla tamamla
         if len(news.get(c, [])) < MIN_PER_CATEGORY:
             news[c] = news.get(c, []) + fetch(src, hours, seen=seen)
@@ -431,16 +432,26 @@ DUNYA_MIN = 9          # gün içi gönderide dünya haberi ancak bu puanla (ço
 TURKIYE_MIN = 5        # Türkiye haberinde alt sınır: zayıf haberle sayı doldurulmaz
 FLASH_EN_AZ = 4        # güçlü Türkiye haberi bundan azsa dünya haberiyle (puan 7+) tamamlanır
 TR_OLCUTU = """
+BU LİSTEDEN TÜRKİYE AĞIRLIKLI BİR GÖNDERİ SEÇİLECEK. Türkiye haberlerini şöyle puanla:
+8-10: ülke genelini etkileyen karar/zam/afet, çok yaralılı ya da ölümlü büyük olay, büyük maç sonucu.
+6-7:  yaralı/ölü olan kaza, yangın, patlama; mahsur kalanların kurtarılması; Meteoroloji'nin kuvvetli yağış, kar, fırtına uyarısı;
+      büyük operasyon; ulaşım, sağlık, eğitim, fiyat haberi; Türkiye'deki uluslararası büyük spor olayı; herkesin merak edeceği ilginç olay.
+4:    ilgi çekmeyen küçük yerel olay, siyasetçinin sıradan açıklaması. 1-3: tören, ziyaret, atama, kutlama, reklam, tanıtım.
 "tr" alanı: olay Türkiye'de geçiyorsa ya da Türkiye'de yaşayanları doğrudan etkiliyorsa true (Türk takımının/sporcusunun maçı dahil).
 Yurt dışındaki olay, Türkiye'nin yalnızca kınadığı ya da yorum yaptığı dış olay ve yabancı şirket haberi false.
-Türkiye'deki kaza, yangın, patlama, kurtarma, hava uyarısı, operasyon, ulaşım, fiyat ve sağlık haberlerini "yerel küçük olay"
-diye düşük puanlama: birkaç kişinin yaralandığı ya da ülke gündemine giren olay 6-7, daha büyüğü 8 ve üstüdür."""
+"olay" alanı: olayın yer + konu etiketi, 2-3 kelime, küçük harf (ör. "pendik patlama"). AYNI olayı anlatan bütün haberlere AYNI etiketi yaz."""
 
 
 def turkiye_sec(items):
     """Puanlanmış adaylardan gün içi gönderiye girecekleri seçer: Türkiye haberleri + en fazla 1 çok büyük dünya haberi."""
     p = lambda x: x.get("_puan", 0)
     tr = sorted((x for x in items if x.get("_tr") and p(x) >= TURKIYE_MIN), key=p, reverse=True)
+    gorulen, tek = set(), []
+    for x in tr:                         # aynı olay bir kez (etiketi aynı olan ya da başlığı benzeyen)
+        if x.get("_olay") not in gorulen and not any(_benzer(x["baslik"], y["baslik"], 0.5) for y in tek):
+            tek.append(x)
+            gorulen.add(x.get("_olay") or x["baslik"])
+    tr = tek
     dunya = sorted((x for x in items if not x.get("_tr")), key=p, reverse=True)
     n = 1 if len(tr) >= FLASH_EN_AZ else max(1, FLASH_EN_AZ - len(tr))
     dunya = [x for x in dunya if p(x) >= (DUNYA_MIN if len(tr) >= FLASH_EN_AZ else 7)][:n]
@@ -465,7 +476,7 @@ DAHA ÖNCE PAYLAŞILANLAR listesindeki olaylara (önemli yeni gelişme yoksa) 0 
 DAHA ÖNCE PAYLAŞILANLAR:
 {json.dumps([h["h"] for h in HISTORY], ensure_ascii=False) if HISTORY else "(yok)"}
 
-SADECE JSON döndür: {'[{"no": 0, "puan": 7, "tr": true}, ...]' if turkiye else '[{"no": 0, "puan": 7}, ...]'}
+SADECE JSON döndür: {'[{"no": 0, "puan": 7, "tr": true, "olay": "pendik patlama"}, ...]' if turkiye else '[{"no": 0, "puan": 7}, ...]'}
 
 Adaylar:
 {json.dumps(lst, ensure_ascii=False)}"""
@@ -482,7 +493,7 @@ Adaylar:
         for r in cevap:
             i = int(r["no"])
             if 0 <= i < len(items):
-                items[i].update(_puan=scores[i], _tr=r.get("tr") is True)
+                items[i].update(_puan=scores[i], _tr=r.get("tr") is True, _olay=" ".join(sorted(_fold(str(r.get("olay", ""))).split())))
         return items
     order = sorted(scores, key=lambda i: scores[i], reverse=True)
     picked = [i for i in order if scores[i] >= MIN_SCORE and 0 <= i < len(items)]
@@ -501,7 +512,7 @@ Adaylar:
 def flas_adaylari(news):
     """Gün içi gönderinin adayları: (haberler, yazılacak haber sayısı, dünya haberi sayısı).
     Güçlü Türkiye haberi azsa (gece, pazar sabahı) önce daha geniş saat aralığına bakılır."""
-    hepsi = lambda n: [dict(x, _kat=c) for c, items in _compact(n, per_cat=30).items() for x in items][:110]
+    hepsi = lambda n: [dict(x, _kat=c) for c, items in _compact(n, per_cat=50).items() for x in (items if c in ("Gündem", "Karışık", "Siyaset") else items[:15])][:140]
     flat = rank_news(hepsi(news), 0, turkiye=True)
     if flat and not any("_tr" in x for x in flat):         # puanlama yapılamadı: eski davranış
         return flat[:FLASH_ITEMS * 2], FLASH_ITEMS, 1
@@ -510,13 +521,12 @@ def flas_adaylari(news):
         genis = min(24, FLASH_WINDOW_HOURS * 2)
         print(f"[seçim] Türkiye haberi az, son {genis} saate bakılıyor")
         var = {x["baslik"] for x in flat}
-        ek = rank_news([x for x in hepsi(collect(genis)) if x["baslik"] not in var], 0, turkiye=True)
-        ek = [x for x in ek if not any(_benzer(x["baslik"], y["baslik"], 0.5) for y in sec)]
+        ek = rank_news([x for x in hepsi(collect(genis, limit=60, yedek=True)) if x["baslik"] not in var], 0, turkiye=True)
         sec, tr = turkiye_sec(flat + ek)
     dunya = sum(1 for x in sec if not x.get("_tr"))
     for x in sec:
         print(f"[seçim] {'TR   ' if x.get('_tr') else 'DÜNYA'} {x.get('_puan', 0):4.1f} {x['baslik'][:100]}")
-    return [{k: v for k, v in x.items() if k not in ("_tr", "_puan")} for x in sec], min(FLASH_ITEMS, len(sec)), dunya
+    return [{k: v for k, v in x.items() if k not in ("_tr", "_puan", "_olay")} for x in sec], min(FLASH_ITEMS, len(sec)), dunya
 
 
 def summarize_flash(news, adet=0, dunya=1):
@@ -2404,7 +2414,7 @@ def main():
         if res.get("kartlar"):
             images.append(headline_card(res["kartlar"][0], 0, (1200, 675)))
     elif MODE == "flash":
-        news = collect(FLASH_WINDOW_HOURS)
+        news = collect(FLASH_WINDOW_HOURS, limit=60)
         flat, adet, dunya = flas_adaylari(news)        # önce ele, sonra en önemlilerden seçip özetle
         if not flat:
             sys.exit("Haber bulunamadı.")
