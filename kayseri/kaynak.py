@@ -37,7 +37,6 @@ AKISLAR = [
     ("Bing", _bing("Kayseri")),
     ("Bing", _bing("Kayseri son dakika")),
     ("AA", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
-    ("İHA", "https://www.iha.com.tr/rss"),
     ("TRT Haber", "https://www.trthaber.com/gundem_articles.rss"),
     ("Habertürk", "https://www.haberturk.com/rss"),
     ("Kaytürk Haber", "https://kayturkhaber.com/feed/"),
