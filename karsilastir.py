@@ -16,5 +16,5 @@ for ad, w in ((sys.argv[1] + " saat", int(sys.argv[1])),):
     e = bot_eski.turkey_first(bot_eski.summarize_flash(bot_eski.rank_news(f, 12)), "maddeler", "kartlar")
     y = bot.turkey_first(bot.summarize_flash(*bot.flas_adaylari(news)), "maddeler", "kartlar")
     for t, r in (("ESKİ", e), ("YENİ", y)):
-        print(f"== {t} ({len(r['kartlar'])} haber, kanca: {r.get('kanca')})")
+        print("GERÇEK KANCA", (bot if t == "YENİ" else bot_eski).kanca_uydur(r["kartlar"], r.get("kanca"))[1]); print(f"== {t} ({len(r['kartlar'])} haber, kanca: {r.get('kanca')})")
         for k, m in zip(r["kartlar"], r["maddeler"]): print(f"  [{'TR' if k.get('turkiye') else 'DIŞ'}] {k['baslik']} | {m}")
