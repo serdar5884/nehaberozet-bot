@@ -31,20 +31,8 @@ jobs:
         run: |
           mkdir -p cikti
           set -o pipefail
-          time python -u bot.py 2>&1 | tee cikti/kayit.txt
+          time python -u ornek.py 2>&1 | tee cikti/kayit.txt
           cp _reel.mp4 _story.jpg _flas*.jpg _ig_takip.jpg cikti/
-      - name: Eski ve yeni video süresi (ses yok)
-        env: {TTS: "0", MODE: flash}
-        run: |
-          cat > sure.py <<'E'
-          import glob, time, bot
-          from flas import video, kart
-          c = sorted(glob.glob("_flas?_45.jpg")); t = ["Örnek manşet yedi kelimelik bir cümle oldu"] * len(c)
-          a = time.time(); bot.make_reel(c, "_eski.mp4", "Flaş", t); b = time.time()
-          L = [{"baslik": x, "etiket": "GÜNDEM", "foto": f} for x, f in zip(t, c)]; video.kartlar(L, "_x"); video.uret(bot, L, "_yeni.mp4")
-          print(f"SURE eski {b - a:.0f} sn, yeni {time.time() - b:.0f} sn")
-          E
-          python sure.py 2>&1 | tee -a cikti/kayit.txt
       - if: always()
         run: |
           cd cikti && git init -q -b flas-cikti && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Deneme çıktısı"
