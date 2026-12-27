@@ -17,4 +17,6 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DRY_RUN: "1"
           MODE: flash
-        run: python -u karsilastir.py
+        run: |
+          python -u karsilastir.py 12 > a.txt 2>&1 & python -u karsilastir.py 4 > b.txt 2>&1 & wait
+          cat a.txt b.txt
