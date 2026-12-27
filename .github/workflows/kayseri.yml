@@ -1,69 +1,66 @@
 name: Kayseri ortak gönderisi
 
-# Ana bot her çalıştıktan sonra Kayseri haberi arar, videoyu hazırlar ve Serdar'a onay konusu (issue) açar; PAYLAŞMAZ.
-# Paylaşım yalnız depo sahibi o konuya "Gönder" yazınca olur. Ana bottan ayrı çalışır: burada hata olursa haber paylaşımları etkilenmez.
-# Kapatmak için: Settings > Secrets and variables > Actions > Variables > KAYSERI_ORTAK = 0
+# Ana bot her çalıştıktan sonra Kayseri haberi arar; bütün denetimlerden geçen haber varsa @nehaberozet'ten ortak Reels olarak
+# paylaşır (günde en çok 3). Emin olunmayan haber paylaşılmaz. Ana bottan ayrı çalışır: burada hata olursa haber paylaşımları etkilenmez.
+# KAPATMAK: kayseri/ayar.json içinde "acik": false  (ya da Actions > bu iş > Disable workflow)
 on:
   workflow_run:
     workflows: ["NeHaberOzet Botu"]
     types: [completed]
-  issue_comment:
-    types: [created]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = deneme (paylaşmaz), 0 = paylaş"
+        default: "1"
 
 permissions:
-  contents: write   # video onay beklerken geçici dalda durur
-  issues: write     # onay konusu
+  contents: write   # kapak görseli Instagram'a geçici dal üzerinden verilir (sonra silinir)
+  actions: read     # bu ay harcanan dakikayı saymak için
+
+concurrency: kayseri
 
 jobs:
-  hazirla:            # 22:00 (UTC 19) çalışmasında aranmaz: gece onay beklenmesin, dakika harcanmasın
+  kayseri:            # 22:00 (UTC 19) çalışmasından sonra aranmaz
     if: >-
-      (vars.KAYSERI_ORTAK || '1') != '0' && (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main' && !contains(github.event.workflow_run.created_at, 'T19:')))
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.head_branch == 'main' && !contains(github.event.workflow_run.created_at, 'T19:'))
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    concurrency: kayseri-hazirla
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
-      - run: pip install -q -r requirements.txt
-      - uses: actions/cache/restore@v4
+      - run: pip install -q requests
+      - id: butce         # kapalıysa ya da ücretsiz dakika azaldıysa iş burada biter
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m kayseri.butce
+      - if: steps.butce.outputs.devam == '1'
+        run: pip install -q -r requirements.txt
+      - if: steps.butce.outputs.devam == '1'
+        uses: actions/cache/restore@v4
         with:
           path: kayseri_gecmis.json
           key: kayseri-${{ github.run_id }}
           restore-keys: kayseri-
-      - env:            # Instagram ve Claude anahtarı bilerek YOK: bu iş paylaşım yapamaz, ücret çıkaramaz
+      - id: hazirla
+        if: steps.butce.outputs.devam == '1'
+        env:            # bu adımda Instagram ve Claude anahtarı bilerek yok
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KAYSERI_GUNLUK: ${{ vars.KAYSERI_GUNLUK || '3' }}
           MODE: flash
-        run: python -u -m kayseri.onay hazirla
-      - if: always()
+        run: python -u -m kayseri.haber
+      - if: always() && steps.butce.outputs.devam == '1' && inputs.dry_run != '1' && hashFiles('kayseri_gecmis.json') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: kayseri_gecmis.json
           key: kayseri-${{ github.run_id }}
-
-  cevap:
-    if: >-
-      github.event_name == 'issue_comment' && github.event.comment.user.login == github.repository_owner &&
-      github.event.issue.user.login == 'github-actions[bot]' && github.event.issue.state == 'open' &&
-      contains(github.event.issue.labels.*.name, 'kayseri-onay')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    concurrency: kayseri-cevap
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", cache: pip}
-      - run: pip install -q -r requirements.txt
-      - env:
+      - if: steps.hazirla.outputs.hazir == '1' && github.run_attempt == 1      # "yeniden çalıştır" ikinci kez paylaşmasın
+        env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KAYSERI_IZGARA: ${{ vars.KAYSERI_IZGARA || '0' }}
+          DRY_RUN: ${{ inputs.dry_run || '0' }}
           MODE: flash
-        run: python -u -m kayseri.onay cevap
+        run: python -u -m kayseri.paylas

@@ -1,7 +1,7 @@
 """Kayseri haberlerini toplar, eler ve kaç güvenilir kaynakta geçtiğine bakar. Yapay zekâ kullanmaz.
 
 Akış: haber akışları -> yalnız Kayseri + yalnız son saatler -> rutin/uygunsuz konuları ele -> aynı olayı birleştir
-      -> resmi kaynak YA DA (en az 1 ulusal ajans/gazete + toplam en az 2 ayrı site) olanlar "doğrulanmış" sayılır.
+      -> en az 2 ayrı sitede geçen ve biri resmi kaynak ya da ulusal ajans/gazete olan haberler "doğrulanmış" sayılır.
 """
 import concurrent.futures
 import datetime
@@ -173,7 +173,7 @@ def olaylar(haberler):
         siteler = {x["alan"] or x["site"]: x for x in g}
         turler = [x["tur"] for x in siteler.values()]
         out.append({"haberler": g, "siteler": sorted({x["site"] for x in g}), "ilk": min(x["t"] for x in g), "son": max(x["t"] for x in g),
-                    "dogru": "resmi" in turler or ("ulusal" in turler and len(siteler) >= 2), "n": len(siteler)})
+                    "dogru": ("resmi" in turler or "ulusal" in turler) and len(siteler) >= 2, "n": len(siteler)})
     return sorted(out, key=lambda o: (-o["dogru"], -o["n"], -o["son"].timestamp()))
 
 

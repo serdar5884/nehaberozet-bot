@@ -1,13 +1,15 @@
-"""GitHub'ın ücretsiz ayda 2000 dakikası bitmesin: bu depoda bu ay kullanılan dakikayı sayar, sınıra gelince Kayseri aramasını durdurur.
+"""GitHub'ın ücretsiz ayda 2000 dakikası bitmesin: bu depoda bu ay kullanılan dakikayı sayar; ana haber botuna ay sonuna kadar gereken pay ayrılınca dakika artmıyorsa Kayseri araması yapılmaz.
 Dakika biterse ana haber botu da durur; bu yüzden önce Kayseri işi durur. Sayılamazsa da durur (ücret ve risk yok)."""
 import datetime
+import json
 import math
 import os
 import sys
 
 import insta
 
-TOPLAM = int(os.getenv("AYLIK_DAKIKA") or 1800)            # deponun tamamı
+UCRETSIZ, PAY = 2000, 40
+GUNLUK_IHTIYAC = 45                                         # ana haber + okul tatili işlerinin günde harcadığı dakika (Aralık 2026 ölçümü)
 KAYSERI = int(os.getenv("KAYSERI_DAKIKA") or 400)          # yalnız bu iş
 
 
@@ -29,11 +31,16 @@ def dakika(ay):
 
 
 def main():
-    ay = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-01")
+    simdi = datetime.datetime.now(datetime.timezone.utc)
+    ay_sonu = (simdi.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
+    kalan = (ay_sonu.date() - simdi.date()).days + 1 - simdi.hour / 24
+    sinir = round(UCRETSIZ - PAY - GUNLUK_IHTIYAC * kalan)      # ay sonuna kadar ana botun ihtiyacı ayrılır, artanı Kayseri kullanır
     try:
-        t, k = dakika(ay)
-        uygun = k < KAYSERI and t < TOPLAM
-        print(f"[bütçe] bu ay yaklaşık {t} dk (Kayseri {k}); sınır {TOPLAM} / {KAYSERI} -> {'devam' if uygun else 'DUR'}")
+        with open(os.path.join(os.path.dirname(__file__), "ayar.json"), encoding="utf-8") as f:
+            acik = json.load(f).get("acik") is True
+        t, k = dakika(simdi.strftime("%Y-%m-01")) if acik else (0, 0)
+        uygun = acik and k < KAYSERI and t < sinir
+        print(f"[bütçe] {'açık' if acik else 'KAPALI (ayar.json)'}; bu ay yaklaşık {t} dk (Kayseri {k}); sınır {sinir} / {KAYSERI} -> {'devam' if uygun else 'DUR'}")
     except Exception as e:
         uygun = False
         print("[bütçe] sayılamadı, bu tarama atlandı:", insta._gizle(e)[:200])
