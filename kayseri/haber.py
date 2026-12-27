@@ -36,7 +36,7 @@ Kesinleşmemişse öyle yaz (ör. "prensipte anlaştı"). "Kaçak göçmen", "ka
 Her olay için:
 - "no": olayın numarası   - "puan"   - "tarih": olayın günü YYYY-MM-DD
 - "ust": beyaz üst başlık, en çok 26 karakter   - "vurgu": sarı büyük yazı, en çok 18 karakter; ikisi birlikte haberi anlatsın
-- "yaprak": tarih yaprağına iki çok kısa satır, her biri en çok 12 karakter
+- "yaprak": tarih yaprağına iki çok kısa satır, her biri en çok 12 karakter; ikisi birlikte anlamlı tek etiket olsun ("Sürücü / gözaltında" DOĞRU, "Göçmen / Polis" YANLIŞ)
 - "maddeler": TAM 3 bilgi; her biri {{"simge", "ust", "vurgu", "alt"}}; her satır en çok 19 karakter, "alt" boş olabilir
   simge şunlardan biri: {simgeler}
 - "ses": videoda okunacak 2-3 cümle, 25-40 kelime, "Son dakika" deme

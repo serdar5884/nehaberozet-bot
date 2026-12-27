@@ -259,9 +259,9 @@ def haber(k, adim=9, etiket="SON DAKİKA", detay=True):
         d.text((566, cy), chr(SIMGE.get(m.get("simge"), SIMGE["duyuru"])), font=yazi("simge", 62), fill=BEYAZ, anchor="mm")
         d.line([(638, cy - 48), (638, cy + 48)], fill=(120, 120, 128), width=3)
         L = [(ust(m.get(a) or ""), r) for a, r in (("ust", BEYAZ), ("vurgu", (255, 62, 62)), ("alt", BEYAZ)) if m.get(a)]
-        yk = 40 if len(L) == 3 else 48
+        yk = 37 if len(L) == 3 else 48
         for j, (s, r) in enumerate(L):
-            d.text((658, cy + (j - (len(L) - 1) / 2) * yk), s, font=sigdir(s, "kalin", 352, 44 if len(L) == 3 else 52), fill=r, anchor="lm")
+            d.text((658, cy + (j - (len(L) - 1) / 2) * yk), s, font=sigdir(s, "kalin", 352, 40 if len(L) == 3 else 52), fill=r, anchor="lm")
     if detay:
         golgeli(img, (540, 1525), "DETAYLAR AÇIKLAMADA", yazi("egik", 98), BEYAZ, golge=8, kontur=7, kontur_renk=KIRMIZI)
     alt_imza(img, 1624)

@@ -12,6 +12,7 @@ import bot
 from kayseri import gemini, kaynak
 
 EN_COK = 2
+_KUTSAL = re.compile(r"cami|mosque|turbe|tomb|medrese|kilise|church|kulliye|mezarl|cemeter")
 _GENEL = re.compile(r"^\s*kayseri(\s+(province|city|turkey|türkiye|ili|merkez))?\s*$", re.I)      # "Kayseri" diye aranırsa ilgisiz manzara çıkıyor
 
 KIMLIK = """Haber metni: {metin}
@@ -100,6 +101,10 @@ def bul(k, olay):
     for a in gecen:
         if a["pageid"] not in gorulen and os.path.exists(a["dosya"]):
             gorulen.add(a["pageid"])
-            out.append({"dosya": a["dosya"], "ad": a.get("ad", ""), **a["kaynak"]})
+            out.append({"dosya": a["dosya"], "ad": a.get("ad", ""), "yazi": f"{a.get('ad', '')} {a.get('aciklama', '')} {a.get('metin', '')}", **a["kaynak"]})
+    if not _KUTSAL.search(ham):                                  # ilçe araması cami/türbe getirebiliyor: haberle ilgisi yoksa suç, kaza haberine konmaz
+        out = [x for x in out if not _KUTSAL.search(kaynak.sade(x.pop("yazi")))]
+    if out and re.search(r"district|province", out[0]["ad"], re.I):      # yalnız ilçe manzarası bulunduysa bir tane yeter
+        out = out[:1]
     print(f"[foto] kullanılacak: {[(x['ad'], x['tam']) for x in out[:EN_COK]]}")
     return out[:EN_COK]
