@@ -18,5 +18,5 @@ jobs:
           DRY_RUN: "1"
           MODE: flash
         run: |
-          python -u karsilastir.py 12 > a.txt 2>&1 & python -u karsilastir.py 4 > b.txt 2>&1 & wait
-          cat a.txt b.txt
+          for i in 1 2 3 4; do python -u karsilastir.py $([ $i -lt 4 ] && echo 12 || echo 4) > $i.txt 2>&1 & done; wait
+          cat ?.txt
