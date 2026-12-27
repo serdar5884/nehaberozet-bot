@@ -436,7 +436,8 @@ BU LİSTEDEN TÜRKİYE AĞIRLIKLI BİR GÖNDERİ SEÇİLECEK. Türkiye haberleri
 8-10: ülke genelini etkileyen karar/zam/afet, çok yaralılı ya da ölümlü büyük olay, büyük maç sonucu.
 6-7:  yaralı/ölü olan kaza, yangın, patlama; mahsur kalanların kurtarılması; Meteoroloji'nin kuvvetli yağış, kar, fırtına uyarısı;
       büyük operasyon; ulaşım, sağlık, eğitim, fiyat haberi; Türkiye'deki uluslararası büyük spor olayı; herkesin merak edeceği ilginç olay.
-4:    ilgi çekmeyen küçük yerel olay, siyasetçinin sıradan açıklaması. 1-3: tören, ziyaret, atama, kutlama, reklam, tanıtım.
+4:    ilgi çekmeyen küçük yerel olay, siyasetçinin sıradan açıklaması, yalnız sektörü ilgilendiren teknik karar (lisans bedeli,
+      tebliğ, limit, ihale). 1-3: tören, ziyaret, atama, kutlama, reklam, tanıtım.
 "tr" alanı: olay Türkiye'de geçiyorsa ya da Türkiye'de yaşayanları doğrudan etkiliyorsa true (Türk takımının/sporcusunun maçı dahil).
 Yurt dışındaki olay, Türkiye'nin yalnızca kınadığı ya da yorum yaptığı dış olay ve yabancı şirket haberi false.
 "olay" alanı: olayın yer + konu etiketi, 2-3 kelime, küçük harf (ör. "pendik patlama"). AYNI olayı anlatan bütün haberlere AYNI etiketi yaz."""
@@ -456,7 +457,7 @@ def turkiye_sec(items):
     n = 1 if len(tr) >= FLASH_EN_AZ else max(1, FLASH_EN_AZ - len(tr))
     dunya = [x for x in dunya if p(x) >= (DUNYA_MIN if len(tr) >= FLASH_EN_AZ else 7)][:n]
     print(f"[seçim] güçlü Türkiye haberi {len(tr)}, dünya haberi {len(dunya)}")
-    return tr[:FLASH_ITEMS * 2] + dunya, len(tr)
+    return tr[:FLASH_ITEMS + 2] + dunya, len(tr)
 
 
 def rank_news(items, keep, turkiye=False):
@@ -532,7 +533,7 @@ def flas_adaylari(news):
 def summarize_flash(news, adet=0, dunya=1):
     """adet: seçilecek haber sayısı; dunya: listedeki dünya haberi sayısı."""
     adet = adet or FLASH_ITEMS
-    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için {adet} haber seç
+    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için TAM {adet} haber seç, fazlasını yazma
 (aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
 SEÇİM KURALLARI:
 - En az {adet - dunya} haber TÜRKİYE'de geçen ya da Türkiye'de yaşayanları doğrudan etkileyen haber olsun.
@@ -2425,6 +2426,12 @@ def main():
             sys.exit("Haber bulunamadı.")
         insta.KAYNAK[:] = sorted({x.get("kaynak") for x in flat if x.get("kaynak")})
         res = turkey_first(summarize_flash(flat, adet, dunya), "maddeler", "kartlar")
+        res["kartlar"] = (res.get("kartlar") or [])[:adet]         # Claude bazen istenenden çok haber yazıyor
+        metin = [k.get("metin") for k in res["kartlar"]]
+        if metin and all(metin) and len(set(metin)) == len(metin):  # açıklamada yalnız karttaki haberler, aynı sırayla
+            res["maddeler"] = metin
+        else:
+            res["maddeler"] = (res.get("maddeler") or [])[:adet]
         res["maddeler"] = tamamla(res.get("maddeler", []))
         tweets = build_flash(res["maddeler"][:X_FLASH_ITEMS], clean_tags(res.get("etiketler")))  # X: en önemli 4
         if not res.get("manset") and res.get("kartlar"):
