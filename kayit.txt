@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/runner/work/nehaberozet-bot/nehaberozet-bot/tek/paylas.py", line 5, in <module>
+    from kayseri import onay
+  File "/home/runner/work/nehaberozet-bot/nehaberozet-bot/kayseri/onay.py", line 72
+    f"@{depo.split('/')[0]} paylaşmam için bu konuya **Gönder** yaz, istemiyorsan **Geç** yaz. "Gönder" dersen @\u200bnehaberozet'te hem ortak Reels hem hikâye olarak çıkar. Cevap gelmezse {OMUR_SAAT} saat sonra silinir.",
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+SyntaxError: invalid syntax. Perhaps you forgot a comma?
+HATA
