@@ -1,0 +1,15 @@
+[flas] video hazır: FLAŞ HABER! 2 haber, 11.4 sn, 987 KB, ses yok
+[insta] Reels videosu hazır: /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4
+[insta] DRY_RUN: Story /home/runner/work/nehaberozet-bot/nehaberozet-bot/_story.jpg | Reels /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4 | karusel 3 slayt
+YEDEK normal: ok=True reel=True story=True slayt=3 yeni=True
+[flas] ⚠️ yeni video hazırlanamadı, eski düzenle deneniyor: deneme hatası
+[insta] Reels videosu hazır: /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4
+[insta] DRY_RUN: Story /home/runner/work/nehaberozet-bot/nehaberozet-bot/_story.jpg | Reels /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4 | karusel 3 slayt
+YEDEK video bozuk: ok=True reel=True story=True slayt=3 yeni=True
+[flas] ⚠️ son dakika tasarımı hazırlanamadı, sarı kartlara dönülüyor: deneme hatası
+[insta] Reels videosu hazır: /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4
+[insta] DRY_RUN: Story /home/runner/work/nehaberozet-bot/nehaberozet-bot/_story.jpg | Reels /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4 | karusel 3 slayt
+YEDEK kart bozuk: ok=True reel=True story=True slayt=3 yeni=False
+[insta] Reels videosu hazır: /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4
+[insta] DRY_RUN: Story /home/runner/work/nehaberozet-bot/nehaberozet-bot/_story.jpg | Reels /home/runner/work/nehaberozet-bot/nehaberozet-bot/_reel.mp4 | karusel 3 slayt
+YEDEK modül yok: ok=True reel=True story=True slayt=3 yeni=False
