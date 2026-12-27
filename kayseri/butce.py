@@ -8,8 +8,8 @@ import sys
 
 import insta
 
-UCRETSIZ, PAY = 2000, 40
-GUNLUK_IHTIYAC = 45                                         # ana haber + okul tatili işlerinin günde harcadığı dakika (Aralık 2026 ölçümü)
+UCRETSIZ, PAY = 2000, 30
+GUNLUK_IHTIYAC = 40                                         # ana haber + okul tatili işlerinin günde harcadığı dakika (Aralık 2026 ölçümü)
 KAYSERI = int(os.getenv("KAYSERI_DAKIKA") or 400)          # yalnız bu iş
 
 
