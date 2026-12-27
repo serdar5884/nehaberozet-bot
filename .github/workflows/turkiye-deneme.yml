@@ -1,0 +1,20 @@
+name: Haber seçimi denemesi (paylaşmaz)
+on: {push: {branches: [turkiye-deneme]}}
+permissions: {contents: read}
+concurrency: turkiye-deneme
+jobs:
+  dene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with: {path: gecmis.json, key: "gecmis-${{ github.run_id }}", restore-keys: gecmis-}
+      - env:            # Instagram anahtarı yok: paylaşım yapamaz
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DRY_RUN: "1"
+          MODE: flash
+        run: python -u karsilastir.py
