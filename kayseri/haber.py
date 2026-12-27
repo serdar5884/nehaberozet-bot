@@ -42,6 +42,9 @@ Her olay için:
   simge şunlardan biri: {simgeler}
 - "ses": videoda okunacak 2-3 cümle, 25-40 kelime, "Son dakika" deme
 - "baslik": açıklamanın ilk satırı, en çok 90 karakter, yalnız ilk harf ve özel adlar büyük   - "ozet": açıklama metni, 3-5 tam cümle (kim, ne, nerede, ne zaman, sonuç)
+- "foto": Wikimedia'da aranacak gerçek fotoğraf adları {{"kisi": ["metinde adı geçen TANINMIŞ kişinin tam adı"], "yer": ["olayın geçtiği yapı, kurum, stadyum ya da
+  ilçenin Vikipedi'deki İngilizce adı, ör. \"Kadir Has Stadium\", \"Talas, Kayseri\""], "arama": ["Wikimedia'da 1-2 kelimelik arama, ör. \"Kayserispor\", \"Erciyes\""]}}.
+  Mağdur, şüpheli ya da tanınmamış kişi yazma. Habere uymayan yer yazma; uygun yoksa boş liste.
 KART DİLİ: "ust" + "vurgu" tek başına okununca doğru ve anlaşılır olmalı. Her maddede ust + vurgu + alt sırayla okununca TEK düzgün Türkçe cümle olmalı;
 kopuk etiket yazma ("Antalya kampı / Ömer Erdoğan / dahil olacak" YANLIŞ), "vurgu" cümlenin en önemli parçasıdır, aynı adı tekrarlama.
 İYİ ÖRNEK (yalnız biçim için, bilgisini kullanma):
@@ -185,7 +188,8 @@ def aciklama(k, olay, etiket):
         f"{'🚨' if etiket == 'SON DAKİKA' else '📍'} {etiket}{' | KAYSERİ' if etiket == 'SON DAKİKA' else ''}\n{k['baslik']}", k["ozet"],
         f"🗓 {t.day} {kart.AYLAR[t.month - 1].replace('I', 'ı').replace('İ', 'i').capitalize()} {t.year}",
         f"🔔 Kayseri'den gelişmeler için @{HESAP} sayfasını takip et",
-        "Kaynak: " + ", ".join(siteler), "#kayseri #kayserihaber #sondakika #kayserisondakika"])[:2150]
+        "Kaynak: " + ", ".join(siteler),
+        *(["📷 Arşiv fotoğrafı (kırpıldı): " + "\n".join(f["tam"] for f in k["fotolar"])] if k.get("fotolar") else []), "#kayseri #kayserihaber #sondakika #kayserisondakika"])[:2150]
 
 
 def main():
@@ -205,7 +209,8 @@ def main():
     etiket = "SON DAKİKA" if simdi - olay["ilk"] <= datetime.timedelta(hours=SON_DAKIKA_SAAT) else "KAYSERİ GÜNDEMİ"
     if etiket == "SON DAKİKA":
         k["ses"] = "Son dakika! " + k["ses"]
-    from kayseri import video
+    from kayseri import foto, video
+    k["fotolar"] = foto.bul(k, olay)
     v, kapak = video.uret(k, f"{CIKTI}/kayseri.mp4", etiket)
     metin = aciklama(k, olay, etiket)
     print("---- açıklama ----\n" + metin)

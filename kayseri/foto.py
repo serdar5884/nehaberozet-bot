@@ -1,0 +1,93 @@
+"""Kayseri videosu için serbest lisanslı gerçek fotoğraf (Wikimedia Commons). Haber sitesi / ajans fotoğrafı KULLANILMAZ.
+
+Arama, lisans ve uygunluk süzgeci bot.py'dekiyle aynı; fotoğraflara Claude yerine Gemini (ücretsiz katman) bakar.
+Uygun fotoğraf yoksa boş liste döner, video fotoğrafsız çıkar.
+"""
+import json
+import os
+import re
+import types
+
+import bot
+from kayseri import gemini, kaynak
+
+EN_COK = 2
+
+KIMLIK = """Haber metni: {metin}
+Haberde adı geçen kişi: {ad}
+Wikidata kayıtları: {adaylar}
+Bu kayıtlardan hangisi haberdeki kişinin KENDİSİ? Meslek, ülke ve yaş haberle uyuşmalı; aynı adlı başka biri olabilir. Emin değilsen "yok" de.
+SADECE JSON: {{"id": "Q..." ya da "yok"}}"""
+
+
+def _gemini_cagri(client, icerik, max_tokens):
+    """bot.foto_denetle'nin Claude çağrısının yerine geçer: aynı yazı ve resimler Gemini'ye gider."""
+    parca = [{"text": x["text"]} if x["type"] == "text" else
+             {"inlineData": {"mimeType": x["source"]["media_type"], "data": x["source"]["data"]}} for x in icerik]
+    v = gemini.sor(parca, gemini.DENETLEYEN)
+    v = v.get("olaylar", v) if isinstance(v, dict) else v
+    metin = json.dumps(v if isinstance(v, list) else [v], ensure_ascii=False)
+    return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text=metin)],
+                                 usage=types.SimpleNamespace(input_tokens=0, output_tokens=0))
+
+
+def _denetle(m, adaylar):
+    eski = bot._claude_call, bot.Anthropic
+    bot._claude_call, bot.Anthropic = _gemini_cagri, lambda: None
+    try:
+        return bot.foto_denetle(m, adaylar)
+    finally:
+        bot._claude_call, bot.Anthropic = eski
+
+
+def _kisi(ad, m):
+    """Haberdeki kişinin kimliği Wikidata kaydından doğrulanmış, serbest lisanslı portresi."""
+    api = "https://www.wikidata.org/w/api.php"
+    r = bot._wget(api, timeout=20, params={"action": "wbsearchentities", "search": ad, "language": "tr", "uselang": "tr", "type": "item",
+                                           "limit": 7, "format": "json"}).json().get("search", [])
+    if not r:
+        return []
+    e = bot._wget(api, timeout=20, params={"action": "wbgetentities", "ids": "|".join(x["id"] for x in r), "props": "claims|descriptions",
+                                           "languages": "tr|en", "format": "json"}).json().get("entities", {})
+    aday = []
+    for x in r:
+        c = e.get(x["id"], {}).get("claims", {})
+        deger = lambda p: [k["mainsnak"]["datavalue"]["value"] for k in c.get(p, []) if k["mainsnak"].get("datavalue")]
+        if "Q5" in [v.get("id") for v in deger("P31") if isinstance(v, dict)]:
+            d = e[x["id"]].get("descriptions", {})
+            aday.append({"id": x["id"], "ad": x.get("label", ""), "tanim": " / ".join(v["value"] for v in d.values()),
+                         "dogum": (deger("P569") or [{}])[0].get("time", "")[1:5], "foto": deger("P18")[:1], "riskli": bot._risky_woman(c)})
+    if not aday:
+        return []
+    s = gemini.sor(KIMLIK.format(metin=m["metin"], ad=ad, adaylar=json.dumps([{k: v for k, v in a.items() if k in ("id", "ad", "tanim", "dogum")}
+                                                                             for a in aday], ensure_ascii=False)), gemini.YAZAN).get("id")
+    a = next((a for a in aday if a["id"] == s), None)
+    print(f"[foto] kişi '{ad}': {a and a['tanim']} | fotoğraf {'var' if a and a['foto'] else 'yok'}")
+    if not a or not a["foto"] or a["riskli"]:
+        return []
+    return [dict(x, tur="kisi", ad=f"{ad} ({a['tanim']})") for x in bot._indir(bot._commons({"titles": "File:" + a["foto"][0]}), 900, 1)]
+
+
+def bul(k, olay):
+    """[{dosya, kart (künye), tam (künye + adres), ad}] en çok EN_COK fotoğraf. Hata olursa boş."""
+    f = k.get("foto") or {}
+    ham = kaynak.sade(" ".join(x["baslik"] + " " + x["metin"] for x in olay["metinler"]))
+    m = {"baslik": k["baslik"], "metin": k["ozet"], "kategori": "Gündem", "turkiye": True, "gercek": [str(x) for x in f.get("yer") or []][:3], "yer": ""}
+    gecen, gorulen = [], set()
+    try:
+        for ad in [str(x) for x in f.get("kisi") or []][:2]:
+            if all(w in ham for w in kaynak.sade(ad).split()):            # yalnız haberde adı geçen kişi
+                gecen += _denetle(m, _kisi(ad, m))
+        diger = bot.gercek_adaylari(m, 910, 4)
+        for i, q in enumerate([str(x) for x in f.get("arama") or []][:2]):
+            diger += [a for a in bot.place_photo(q, 920 + i, 2) if a["pageid"] not in {d["pageid"] for d in diger}]
+        gecen += _denetle(m, diger[:6])
+    except Exception as e:
+        print(f"[foto] arama tamamlanamadı: {type(e).__name__} {str(e)[:120]}")
+    out = []
+    for a in gecen:
+        if a["pageid"] not in gorulen and os.path.exists(a["dosya"]):
+            gorulen.add(a["pageid"])
+            out.append({"dosya": a["dosya"], "ad": a.get("ad", ""), **a["kaynak"]})
+    print(f"[foto] kullanılacak: {[(x['ad'], x['tam']) for x in out[:EN_COK]]}")
+    return out[:EN_COK]

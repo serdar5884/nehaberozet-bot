@@ -19,7 +19,7 @@ class SinirDoldu(RuntimeError):
 
 
 def sor(istek, modeller):
-    """JSON cevap. Modeller sırayla denenir (sınırı dolan / kapatılan model atlanır); hiçbiri olmazsa SinirDoldu."""
+    """istek: metin ya da Gemini parça listesi (yazı + resim). JSON cevap. Modeller sırayla denenir (sınırı dolan / kapatılan model atlanır); hiçbiri olmazsa SinirDoldu."""
     anahtar = os.getenv("GEMINI_API_KEY", "").strip()
     if not anahtar:
         raise SinirDoldu("GEMINI_API_KEY yok")
@@ -29,7 +29,7 @@ def sor(istek, modeller):
             t0 = time.time()
             try:
                 r = requests.post(API.format(model), timeout=60, headers={"x-goog-api-key": anahtar}, json={
-                    "contents": [{"role": "user", "parts": [{"text": istek}]}],
+                    "contents": [{"role": "user", "parts": [{"text": istek}] if isinstance(istek, str) else istek}],
                     "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192, "thinkingConfig": {"thinkingLevel": "low"}}})
             except requests.RequestException as e:
                 son = type(e).__name__

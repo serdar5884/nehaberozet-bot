@@ -209,9 +209,7 @@ def _yaprak(img, x, y, w, h, t, alt1, alt2):
     d.text((cx, y + 112 + bosluk * 2.35), alt2, font=sigdir(alt2, "kalin", w - 40, 78), fill=KIRMIZI, anchor="mm")
 
 
-def haber(k, adim=9, etiket="SON DAKİKA", detay=True):
-    """2. sahne. k: ust, vurgu, maddeler[{simge, ust, vurgu, alt}], tarih, yaprak(2). adim: kaç bilgi satırı görünsün."""
-    img = zemin(False).copy()
+def _baslik_serit(img, etiket):
     logo_koy(img, 540, 326, 180)
     d = ImageDraw.Draw(img, "RGBA")
     f = yazi("egik", 104)
@@ -224,9 +222,13 @@ def haber(k, adim=9, etiket="SON DAKİKA", detay=True):
     serit(d, 540 - w / 2 - 50, 438, 540 + w / 2 + 50, 562, KIRMIZI, 16)
     d.line([(540 - w / 2 - 30, 438), (540 + w / 2 + 64, 438)], fill=(255, 130, 120, 255), width=3)
     golgeli(img, (540, 500), etiket, f, BEYAZ, golge=6)
+
+
+def _manset(img, k, alan0, alan1):
+    """Üstte beyaz, altta kocaman sarı manşet; verilen dikey aralığa ortalanır."""
     # manşet: üstte beyaz, altta kocaman sarı
-    alan0, alan1 = 588, 1012
-    u, fu = bol(ust(k["ust"]), "kalin", 900, 116, 2, 60, 200)
+    bol_ust = min(200, (alan1 - alan0) * .42)
+    u, fu = bol(ust(k["ust"]), "kalin", 900, 116, 2, 56, bol_ust)
     hu = fu.size * .93
     v, fv = bol(ust(k["vurgu"]), "kalin", 900, 300, 2, 80, alan1 - alan0 - hu * len(u) - 26, .86)
     hv = fv.size * .86
@@ -239,6 +241,13 @@ def haber(k, adim=9, etiket="SON DAKİKA", detay=True):
     for s in v:
         golgeli(img, (540, y + hv / 2), s, fv, SARI)
         y += hv
+
+
+def haber(k, adim=9, etiket="SON DAKİKA", detay=True):
+    """2. sahne. k: ust, vurgu, maddeler[{simge, ust, vurgu, alt}], tarih, yaprak(2). adim: kaç bilgi satırı görünsün."""
+    img = zemin(False).copy()
+    _baslik_serit(img, etiket)
+    _manset(img, k, 588, 1012)
     # sol: tarih yaprağı, sağ: bilgiler
     _yaprak(img, 90, 1055, 390, 385, k["tarih"], ust(k["yaprak"][0]), ust(k["yaprak"][1]))
     d = ImageDraw.Draw(img)
@@ -255,6 +264,43 @@ def haber(k, adim=9, etiket="SON DAKİKA", detay=True):
             d.text((658, cy + (j - (len(L) - 1) / 2) * yk), s, font=sigdir(s, "kalin", 352, 44 if len(L) == 3 else 52), fill=r, anchor="lm")
     if detay:
         golgeli(img, (540, 1525), "DETAYLAR AÇIKLAMADA", yazi("egik", 98), BEYAZ, golge=8, kontur=7, kontur_renk=KIRMIZI)
+    alt_imza(img, 1624)
+    return img
+
+
+def _foto_kutu(yol, w, h):
+    """Fotoğrafı kutuya sığdırır; dik portre kırpılmaz, kendi bulanık zeminine oturur."""
+    im = Image.open(yol).convert("RGB")
+    def ort(g, a, b, ust_pay=.35):
+        o = max(a / g.width, b / g.height)
+        g = g.resize((max(a, round(g.width * o)), max(b, round(g.height * o))), Image.LANCZOS)
+        x, y = (g.width - a) // 2, int((g.height - b) * ust_pay)
+        return g.crop((x, y, x + a, y + b))
+    if im.width >= im.height * 1.15:
+        return ort(im, w, h)
+    zemin_ = ort(im, w, h).filter(ImageFilter.GaussianBlur(28)).point(lambda v: v * 5 // 10)
+    pw = min(int(w * .62), int(h * max(.72, im.width / im.height)))
+    zemin_.paste(ort(im, pw, h, .12), ((w - pw) // 2, 0))
+    return zemin_
+
+
+def foto_sahne(k, f, etiket="SON DAKİKA"):
+    """Fotoğraflı sahne (kapak da bu olur): logo, şerit, fotoğraf + künye, altında manşet."""
+    img = zemin(False).copy()
+    _baslik_serit(img, etiket)
+    x0, y0, w, h, e = 80, 592, 920, 560, 34
+    maske = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(maske).polygon([(e, 0), (w, 0), (w - e, h), (0, h)], fill=255)
+    d = ImageDraw.Draw(img)
+    d.polygon([(x0 + e - 9, y0 - 7), (x0 + w + 10, y0 - 7), (x0 + w - e + 9, y0 + h + 7), (x0 - 10, y0 + h + 7)], fill=KIRMIZI)
+    kutu = _foto_kutu(f["dosya"], w, h)
+    dk = ImageDraw.Draw(kutu, "RGBA")
+    dk.rectangle([0, h - 46, w, h], fill=(0, 0, 0, 165))
+    dk.text((22, h - 23), "ARŞİV FOTOĞRAFI", font=yazi("kalin", 30), fill=(255, 214, 80, 255), anchor="lm")
+    dk.text((w - e - 18, h - 23), f["kart"], font=sigdir(f["kart"], "orta", 560, 27, 16), fill=(235, 235, 238, 255), anchor="rm")
+    img.paste(kutu, (x0, y0), maske)
+    _manset(img, k, 1172, 1462)
+    golgeli(img, (540, 1532), "DETAYLAR AÇIKLAMADA", yazi("egik", 88), BEYAZ, golge=8, kontur=7, kontur_renk=KIRMIZI)
     alt_imza(img, 1624)
     return img
 

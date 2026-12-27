@@ -24,7 +24,9 @@ def uret(k, out, etiket="SON DAKİKA"):
     ana, son = (sesler[0][1], sesler[1][1]) if sesler else (max(9.0, len(k["ses"].split()) / 2.6), 3.2)
     n = min(3, len(k["maddeler"]))
     acilis = 1.5
-    haber_sn = max(ana - acilis + 1.0, 2.4 * (n + 1))
+    fotolar = k.get("fotolar") or []
+    foto_sn = (4.2 if len(fotolar) == 1 else 5.6) if fotolar else 0      # fotoğraflı manşet sahnesi (iki fotoğraf varsa sırayla)
+    haber_sn = max(ana - acilis - foto_sn + 1.0, (1.9 if fotolar else 2.4) * (n + 1))
     kapanis = son + 0.9
     klasor = tempfile.mkdtemp()
     kareler = []                                      # (yol, süre)
@@ -44,7 +46,13 @@ def uret(k, out, etiket="SON DAKİKA"):
     for i in range(int(acilis / 0.0834)):
         ekle(isikli[sira[i % 6]], 0.0834)
     # 2) haber: önce manşet, sonra bilgiler sırayla
-    onceki = isikli[0]
+    onceki, kapak_img = isikli[0], None
+    for f in fotolar:
+        yeni = kart.foto_sahne(k, f, etiket)
+        kapak_img = kapak_img or yeni
+        gecis(onceki, yeni)
+        ekle(yeni, foto_sn / len(fotolar) - 0.16)
+        onceki = yeni
     paylar = [.8] + [.7] * n                          # bilgiler ilk yarıda tamamlanır, sonra kart okunur
     paylar[-1] = 1.9
     for a in range(n + 1):
@@ -53,7 +61,7 @@ def uret(k, out, etiket="SON DAKİKA"):
         ekle(yeni, haber_sn * paylar[a] / sum(paylar) - 0.16)
         onceki = yeni
     kapak = os.path.splitext(out)[0] + "_kapak.jpg"
-    onceki.save(kapak, "JPEG", quality=93)            # kapak: bütün bilgiler görünen haber sahnesi
+    (kapak_img or onceki).save(kapak, "JPEG", quality=93)      # kapak: fotoğraflı manşet; yoksa bütün bilgilerin göründüğü sahne
     # 3) kapanış
     bitis = kart.kapanis()
     gecis(onceki, bitis)
