@@ -6,6 +6,7 @@ Sahneler: açılış (SON DAKİKA! ya da FLAŞ HABER! + tepe lambası + kanca), 
 """
 import math
 import os
+import re
 from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
@@ -20,8 +21,28 @@ AYLAR = "OCAK ŞUBAT MART NİSAN MAYIS HAZİRAN TEMMUZ AĞUSTOS EYLÜL EKİM KAS
 GUNLER = "PAZARTESİ SALI ÇARŞAMBA PERŞEMBE CUMA CUMARTESİ PAZAR".split()
 HESAP = "@nehaberozet"
 # simge.ttf: Material Design Icons'tan seçilmiş simgeler
-SIMGE = {"duyuru": 983270, "takvim": 986647, "asagi": 984878, "para": 983474, "spor": 984248, "adliye": 983707, "bina": 985489}
-KAT_SIMGE = {"Ekonomi": "para", "Spor": "spor", "Siyaset": "bina"}
+SIMGE = {"duyuru": 983270, "takvim": 986647, "asagi": 984878, "para": 983474, "spor": 984248, "adliye": 983707, "bina": 985489,
+         "yangin": 983608, "kaza": 988687, "operasyon": 987454, "polis": 987451, "saglik": 984815, "kar": 984855, "elektrik": 983617,
+         "su": 984460, "okul": 984180, "insanlar": 985161, "tren": 984364, "otobus": 983271, "ucak": 983069, "deprem": 985211,
+         "yagmur": 984470, "firtina": 984477, "tarim": 985234, "yol": 984162, "uyari": 983078, "meclis": 983152, "fabrika": 983567}
+KAT_SIMGE = {"Ekonomi": "para", "Spor": "spor", "Siyaset": "meclis"}
+# fotoğrafı bulunamayan haberde konuya uygun simge (manşetteki kelimeye göre, ilk eşleşen)
+KONU_SIMGE = [(r"deprem", "deprem"), (r"patlama|yangın|alev", "yangin"), (r"kaza|çarpış|devril", "kaza"),
+              (r"okul|öğrenci|öğretmen|üniversite|sınav|\byks\b|\blgs\b", "okul"), (r"\bkar\b|buzlanma|don uyarısı", "kar"),
+              (r"yağış|yağmur|\bsel\b", "yagmur"), (r"fırtına|rüzgar", "firtina"), (r"hastane|sağlık|aşı|ilaç|salgın|doktor", "saglik"),
+              (r"gözaltı|tutukla|operasyon|yakalan", "operasyon"), (r"dava|mahkeme|ceza|yargı|soruşturma|savcı", "adliye"),
+              (r"saldırı|füze|savaş|çatışma|bomba|hedef al|\basker", "uyari"), (r"polis|jandarma", "polis"),
+              (r"protesto|gösteri|grev|miting|nüfus", "insanlar"), (r"uçak|uçuş|havalimanı", "ucak"), (r"tren|metro|ray", "tren"),
+              (r"elektrik", "elektrik"), (r"baraj|\bsu\b", "su"), (r"zam|lira|maaş|ücret|faiz|enflasyon|emekli|vergi|altın|dolar", "para"),
+              (r"çiftçi|tarım|hasat", "tarim"), (r"otoyol|köprü|trafik", "yol"), (r"meclis|tbmm|bakanlı|cumhurbaşkan|parti", "meclis"),
+              (r"üretim|fabrika|ihracat", "fabrika")]
+
+
+def konu_simge(k):
+    if k.get("kategori") == "Spor":
+        return "spor"
+    b = str(k.get("baslik", "")).replace("I", "ı").replace("İ", "i").lower()
+    return next((s for r, s in KONU_SIMGE if re.search(r, b)), KAT_SIMGE.get(k.get("kategori"), "duyuru"))
 
 
 def ust(t):
@@ -206,7 +227,10 @@ def ayir(baslik, vurgu=""):
     v = " ".join(str(vurgu or "").split()).strip(" .")
     k = b.split()
     if v and ust(b).endswith(" " + ust(v)) and len(v) <= len(b) * .7:
-        return b[:len(b) - len(v)].strip(), b[len(b) - len(v):]
+        u, v = b[:len(b) - len(v)].split(), b[len(b) - len(v):]
+        if len(u) > 1 and re.search(r"\d", u[-1]):              # "56 / ASKER ÖLDÜ" olmasın: sayı vurguda kalsın
+            v = f"{u.pop()} {v}"
+        return " ".join(u), v
     if len(k) < 3:
         return "", b
     n = 2
@@ -301,7 +325,7 @@ def haber(k, no, adet, foto=None, adim=2):
         for i in range(-10, 30):
             dk.line([(i * 90 + 200, 0), (i * 90, kat.height)], fill=(52, 5, 12), width=30)
         dk.ellipse([540 - 165, 70, 540 + 165, 400], fill=KIRMIZI, outline=(255, 120, 110), width=6)
-        dk.text((540, 235), chr(SIMGE[KAT_SIMGE.get(k.get("kategori"), "duyuru")]), font=yazi("simge", 210), fill=BEYAZ, anchor="mm")
+        dk.text((540, 235), chr(SIMGE[konu_simge(k)]), font=yazi("simge", 210), fill=BEYAZ, anchor="mm")
         img.paste(kat, FOTO[:2], FOTO_MASKE)
     d = ImageDraw.Draw(img, "RGBA")
     d.line([(0, FOTO[3]), (W, FOTO[3] - 56)], fill=KIRMIZI + (255,), width=9)
