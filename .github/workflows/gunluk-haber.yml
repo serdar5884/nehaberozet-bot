@@ -70,6 +70,7 @@ jobs:
           PLATFORMS: ${{ github.event.inputs.platforms || 'x,instagram' }}
           X_PAUSED: ${{ vars.X_PAUSED || '1' }}
         run: python bot.py
+      - run: pip install -q numpy && python deneme/muzik_var_mi.py
       - name: Paylaşım geçmişini kaydet
         if: always()
         continue-on-error: true
