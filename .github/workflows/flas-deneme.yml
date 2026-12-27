@@ -1,0 +1,39 @@
+name: Flaş tasarım denemesi (paylaşmaz)
+on:
+  push:
+    branches: [flas-deneme]
+permissions:
+  contents: write   # yalnızca deneme çıktısını flas-cikti dalına koyar
+concurrency: flas-deneme
+jobs:
+  dene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: gecmis.json
+          key: gecmis-${{ github.run_id }}
+          restore-keys: gecmis-
+      - env:            # bilerek gerçek Instagram anahtarı YOK: bu iş paylaşım yapamaz
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          IG_ACCESS_TOKEN: "deneme-anahtar-degil"
+          IMGBB_API_KEY: "deneme"
+          DRY_RUN: "1"
+          MODE: flash
+          FLASH_WINDOW_HOURS: "12"
+          PLATFORMS: instagram
+        run: |
+          mkdir -p cikti
+          set -o pipefail
+          time python -u bot.py 2>&1 | tee cikti/kayit.txt
+          cp _reel.mp4 _story.jpg _flas*.jpg _ig_takip.jpg cikti/
+      - if: always()
+        run: |
+          cd cikti && git init -q -b flas-cikti && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Deneme çıktısı"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" flas-cikti
