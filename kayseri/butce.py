@@ -1,5 +1,6 @@
 """GitHub'ın ücretsiz ayda 2000 dakikası bitmesin: bu depoda bu ay kullanılan dakikayı sayar; ana haber botuna ay sonuna kadar gereken pay ayrılınca dakika artmıyorsa Kayseri araması yapılmaz.
-Dakika biterse ana haber botu da durur; bu yüzden önce Kayseri işi durur. Sayılamazsa da durur (ücret ve risk yok)."""
+Dakika biterse ana haber botu da durur; bu yüzden önce Kayseri işi durur. Sayılamazsa da durur (ücret ve risk yok).
+Depo herkese açıksa GitHub dakikası ücretsizdir (DEPO_GIZLI=false): sayılmaz, yalnız ayar.json'a bakılır."""
 import datetime
 import json
 import math
@@ -30,6 +31,12 @@ def dakika(ay):
     return t, k
 
 
+def _yaz(devam):
+    if os.getenv("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"devam={int(devam)}\n")
+
+
 def main():
     simdi = datetime.datetime.now(datetime.timezone.utc)
     ay_sonu = (simdi.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
@@ -38,15 +45,16 @@ def main():
     try:
         with open(os.path.join(os.path.dirname(__file__), "ayar.json"), encoding="utf-8") as f:
             acik = json.load(f).get("acik") is True
+        if acik and os.getenv("DEPO_GIZLI") == "false":
+            print("[bütçe] açık; depo herkese açık, dakika sınırı yok -> devam")
+            return _yaz(True)
         t, k = dakika(simdi.strftime("%Y-%m-01")) if acik else (0, 0)
         uygun = acik and k < KAYSERI and t < sinir
         print(f"[bütçe] {'açık' if acik else 'KAPALI (ayar.json)'}; bu ay yaklaşık {t} dk (Kayseri {k}); sınır {sinir} / {KAYSERI} -> {'devam' if uygun else 'DUR'}")
     except Exception as e:
         uygun = False
         print("[bütçe] sayılamadı, bu tarama atlandı:", insta._gizle(e)[:200])
-    if os.getenv("GITHUB_OUTPUT"):
-        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"devam={int(uygun)}\n")
+    _yaz(uygun)
 
 
 if __name__ == "__main__":

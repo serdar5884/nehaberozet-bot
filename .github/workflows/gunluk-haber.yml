@@ -46,6 +46,10 @@ jobs:
           path: hafta.json
           key: hafta-${{ github.run_id }}
           restore-keys: hafta-
+      - name: Müzikleri aç (depoda şifreli)
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: python ses_coz.py
       - name: Botu calistir
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

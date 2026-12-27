@@ -57,6 +57,10 @@ jobs:
             valilik_hesaplar.json
           key: okul-${{ github.run_id }}
           restore-keys: okul-
+      - name: Müzikleri aç (depoda şifreli)
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: python ses_coz.py
       - name: Tara, teyit et, paylaş
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
