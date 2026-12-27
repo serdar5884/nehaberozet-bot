@@ -22,7 +22,7 @@ jobs:
       - env:            # bilerek gerçek Instagram anahtarı YOK: bu iş paylaşım yapamaz
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-          IG_ACCESS_TOKEN: "deneme-anahtar-degil"
+          TTS: "0"
           IMGBB_API_KEY: "deneme"
           DRY_RUN: "1"
           MODE: flash
@@ -31,8 +31,8 @@ jobs:
         run: |
           mkdir -p cikti
           set -o pipefail
-          time python -u ornek.py 2>&1 | tee cikti/kayit.txt
-          cp _reel.mp4 _story.jpg _flas*.jpg _ig_takip.jpg cikti/
+          time python -u yedek.py 2>&1 | tee cikti/kayit.txt
+          true
       - if: always()
         run: |
           cd cikti && git init -q -b flas-cikti && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Deneme çıktısı"
