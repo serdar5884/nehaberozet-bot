@@ -32,6 +32,7 @@ from requests_oauthlib import OAuth1
 
 import brand
 import insta
+from flas import video as flas_video
 
 PIXABAY_KEY = os.getenv("PIXABAY_API_KEY", "")  # haber kartı fotoğrafları (ücretsiz)
 PEXELS_KEY = os.getenv("PEXELS_API_KEY", "")    # isteğe bağlı yedek kaynak
@@ -496,6 +497,12 @@ Haberin ana öznesi tanınmış GERÇEK bir kişiyse (siyasetçi, sporcu, sanat�
 adını Vikipedi'deki gibi tam yaz (ör. "Santiago Peña", "Cristiano Ronaldo"); değilse "" bırak.
 Suç zanlısı, mağdur veya tanınmamış kişiler için "kisi" her zaman "" olmalı.
 {GÖRSEL_KURALLARI}
+Her kartta ayrıca:
+- "vurgu": manşetin SONUNDAKİ can alıcı 1-4 kelime, manşette geçtiği gibi birebir (ör. "Benzine 1,25 lira zam geldi" için
+  "zam geldi"; "Milli hızlı tren tüm testlerden geçti" için "testlerden geçti"). Kartta büyük sarı yazılır.
+- "saat": o haberin listedeki "saat" değeri, aynen.
+- "sondakika": SADECE olay son 3 saatte olduysa ya da karar ilk kez son 3 saatte açıklandıysa true. Planlanan/beklenen olay,
+  araştırma, istatistik, röportaj, dünden devam eden haber ve emin olmadığın her haber false.
 Ayrıca "etiketler" alanına bu haberlere uygun EN FAZLA 2 Türkçe hashtag yaz:
 biri genel (#SonDakika, #Gündem, #Ekonomi, #Dünya, #Spor gibi), biri haberin öne çıkan yeri/konusu/kişisi
 (ör. #Afyonkarahisar, #MerkezBankası, #Galatasaray). Boşluksuz, # ile başlasın. Suç zanlısı veya
@@ -514,7 +521,7 @@ Ayrıca Instagram için:
 - "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
-{{"soru": "...", "kanca": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "gercek": [], "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": ""}}, ...], "etiketler": ["#...", "#..."]}}
+{{"soru": "...", "kanca": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "gercek": [], "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": "", "vurgu": "...", "saat": "...", "sondakika": false}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -1935,6 +1942,11 @@ REEL_SON_SES = "Haberlerin detayları açıklamada. Gündemi kaçırmamak için 
 REELS_MAIN = os.getenv("REELS_MAIN", "flash").split(",")   # bu modlarda ana gönderi Reels olur
 
 
+def _story_kare(cards, top, flas):
+    p = os.path.join(HERE, "_story.jpg")
+    return flas_video.story(FLAS[0], p) if flas else brand.make_story_frame(cards[0], p, top, "Tüm haberler profilde")
+
+
 def instagram_post(ig):
     """Kabul Kapısı düzeni: flaşta ana gönderi müzikli Reels (karusel sadece Reels olmazsa);
     gün özetinde 38 haberlik karusel + manşet Reels'i. Her paylaşımda ilk haber Story olur.
@@ -1944,20 +1956,21 @@ def instagram_post(ig):
            else f"Günün Özeti · {NOW.day} {brand.AYLAR[NOW.month - 1]}")
     cards = REEL_CARDS[:]
     reel = None
+    flas = MODE == "flash" and bool(FLAS)
     if IG_REELS and cards:
         try:
-            reel = make_reel(cards, os.path.join(HERE, "_reel.mp4"), top, REEL_TEXTS)
+            reel = flas_video.uret(sys.modules[__name__], FLAS, os.path.join(HERE, "_reel.mp4"), REEL_HOOK[0] if REEL_HOOK else "") if flas else make_reel(cards, os.path.join(HERE, "_reel.mp4"), top, REEL_TEXTS)
             print(f"[insta] Reels videosu hazır: {reel}")
         except Exception as e:
             print(f"[insta] ⚠️ Reels videosu hazırlanamadı: {e}")
     if DRY_RUN:
-        sp = brand.make_story_frame(cards[0], os.path.join(HERE, "_story.jpg"), top, "Tüm haberler profilde") if cards else None
+        sp = _story_kare(cards, top, flas) if cards else None
         print(f"[insta] DRY_RUN: Story {sp} | Reels {reel} | karusel {len(slides)} slayt")
         return True
     posted = reel_ok = False
     if reel and MODE in REELS_MAIN:          # flaş: Reels ana gönderi
         try:
-            insta.publish_reel(reel, cap, cards[0])
+            insta.publish_reel(reel, cap, FLAS[0]["kapak"] if flas else cards[0])
             posted = reel_ok = True
         except Exception as e:
             print(f"[insta] ⚠️ Reels paylaşılamadı, karusel paylaşılacak: {e}")
@@ -1974,8 +1987,7 @@ def instagram_post(ig):
             print(f"[insta] ⚠️ Reels paylaşılamadı: {e}")
     if IG_STORY and cards:
         try:
-            insta.publish_story(brand.make_story_frame(cards[0], os.path.join(HERE, "_story.jpg"), top,
-                                                       "Tüm haberler profilde"))
+            insta.publish_story(_story_kare(cards, top, flas))
         except Exception as e:
             print(f"[insta] ⚠️ Story paylaşılamadı: {e}")
     return posted
@@ -2006,6 +2018,39 @@ def siyaset_sona(cards):
     return sorted(cards, key=lambda m: 1 if m.get("kategori") == "Siyaset" else 0)
 
 
+FLAS = []          # gün içi Reels'in kartları (son dakika tasarımı); boşsa eski sarı tasarım kullanılır
+SON_DAKIKA_SAAT = 3
+FLAS_TASARIM = os.getenv("FLAS_TASARIM", "1") == "1"     # 0: eski sarı gün içi tasarımı
+
+
+def son_dakika_mi(m):
+    """"SON DAKİKA" etiketi yalnız gerçekten yeni habere: Claude işaretlemiş VE haber son 3 saatte yayımlanmış olmalı."""
+    try:
+        g = re.match(r"(\d{2})\.(\d{2}) (\d{2}):(\d{2})$", str(m.get("saat", "")).strip())
+        gun, ay, sa, dk = map(int, g.groups())
+        t = NOW.replace(month=ay, day=gun, hour=sa, minute=dk)
+        return m.get("sondakika") is True and timedelta(0) <= NOW - t + timedelta(minutes=10) <= timedelta(hours=SON_DAKIKA_SAAT, minutes=10)
+    except Exception:
+        return False
+
+
+def flas_kartlari(cards):
+    """Son dakika tasarımındaki kartları hazırlar; dönüş: yedek karusel slaytları (4:5)."""
+    out = []
+    for i, m in enumerate(cards):
+        foto, kaynak, tur = _photo_for(m, 50 + i)
+        if kaynak:
+            CREDITS.append(kaynak["tam"])
+        kat = m.get("kategori", "Gündem")
+        out.append({"baslik": m.get("baslik", ""), "vurgu": m.get("vurgu", ""), "kategori": kat, "etki": _etki(m),
+                    "sondakika": son_dakika_mi(m), "etiket": "SON DAKİKA" if son_dakika_mi(m) else kat.replace("i", "İ").replace("ı", "I").upper(),
+                    "foto": foto, "kisi": tur == "kisi", "kunye": kaynak["kart"] if kaynak else "",
+                    "not_": {"gercek": "Arşiv fotoğrafı", "stok": "Temsili"}.get(tur, "")})
+    slides = flas_video.kartlar(out, os.path.join(HERE, "_flas"))
+    FLAS[:] = out
+    return slides
+
+
 def instagram_flash(res, tags):
     """Her haber kendi fotoğraflı kartında + son slayt takip çağrısı."""
     k = re.sub(r"\s+", " ", str(res.get("kanca", "") or "")).strip(" .!")
@@ -2013,7 +2058,14 @@ def instagram_flash(res, tags):
     cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
     cards = siyaset_sona(cards)
     cards, REEL_HOOK[:] = kanca_uydur(cards, REEL_HOOK[0] if REEL_HOOK else "")
-    slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
+    slides, FLAS[:] = [], []
+    if FLAS_TASARIM and cards:
+        try:
+            slides = flas_kartlari(cards[:8])
+        except Exception as e:      # yeni tasarım hata verirse paylaşım durmasın
+            print(f"[flas] ⚠️ son dakika tasarımı hazırlanamadı, sarı kartlara dönülüyor: {e}")
+    if not slides:
+        slides = [headline_card(m, 50 + i, brand.IG_SIZE, "jpg") for i, m in enumerate(cards[:8])]
     REEL_CARDS[:] = slides[:]
     REEL_TEXTS[:] = [m.get("baslik", "") for m in cards[:8]]
     if not slides:   # kart bilgisi gelmezse liste slaytı
@@ -2021,7 +2073,7 @@ def instagram_flash(res, tags):
         brand.make_ig_list_slide(lst, "Öne Çıkanlar", res["maddeler"][:5])
         slides.append(lst)
     follow = os.path.join(HERE, "_ig_takip.jpg")
-    brand.make_ig_follow(follow)
+    flas_video.takip(follow) if FLAS else brand.make_ig_follow(follow)
     slides.append(follow)
     first = cards[0]["baslik"] if cards else res["maddeler"][0]
     head = f"⚡ {first}\n👉 {len(res['maddeler'])} haber" + (", videoda" if IG_REELS else ", kaydır")
