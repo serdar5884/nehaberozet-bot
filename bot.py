@@ -427,16 +427,37 @@ def ele_rutin(items):
     return out
 
 
-def rank_news(items, keep):
+DUNYA_MIN = 9          # gün içi gönderide dünya haberi ancak bu puanla (çok büyük gelişme) ve en fazla 1 tane
+TURKIYE_MIN = 5        # Türkiye haberinde alt sınır: zayıf haberle sayı doldurulmaz
+FLASH_EN_AZ = 4        # güçlü Türkiye haberi bundan azsa dünya haberiyle (puan 7+) tamamlanır
+TR_OLCUTU = """
+"tr" alanı: olay Türkiye'de geçiyorsa ya da Türkiye'de yaşayanları doğrudan etkiliyorsa true (Türk takımının/sporcusunun maçı dahil).
+Yurt dışındaki olay, Türkiye'nin yalnızca kınadığı ya da yorum yaptığı dış olay ve yabancı şirket haberi false.
+Türkiye'deki kaza, yangın, patlama, kurtarma, hava uyarısı, operasyon, ulaşım, fiyat ve sağlık haberlerini "yerel küçük olay"
+diye düşük puanlama: birkaç kişinin yaralandığı ya da ülke gündemine giren olay 6-7, daha büyüğü 8 ve üstüdür."""
+
+
+def turkiye_sec(items):
+    """Puanlanmış adaylardan gün içi gönderiye girecekleri seçer: Türkiye haberleri + en fazla 1 çok büyük dünya haberi."""
+    p = lambda x: x.get("_puan", 0)
+    tr = sorted((x for x in items if x.get("_tr") and p(x) >= TURKIYE_MIN), key=p, reverse=True)
+    dunya = sorted((x for x in items if not x.get("_tr")), key=p, reverse=True)
+    n = 1 if len(tr) >= FLASH_EN_AZ else max(1, FLASH_EN_AZ - len(tr))
+    dunya = [x for x in dunya if p(x) >= (DUNYA_MIN if len(tr) >= FLASH_EN_AZ else 7)][:n]
+    print(f"[seçim] güçlü Türkiye haberi {len(tr)}, dünya haberi {len(dunya)}")
+    return tr[:FLASH_ITEMS * 2] + dunya, len(tr)
+
+
+def rank_news(items, keep, turkiye=False):
     """1. aşama ELEME: tüm adayları Claude'a puanlatır, MIN_SCORE altını atar, en önemli `keep` tanesini
     önem sırasıyla döndürür. Hata olursa eleme yapılmadan eski liste döner (bot durmasın)."""
     items = ele_rutin(items)
-    if len(items) <= keep:
+    if len(items) <= keep and not turkiye:
         return items
     lst = [{"no": i, "kategori": x.get("_kat", ""), "kaynak": x.get("kaynak", ""), "saat": x.get("saat", ""),
             "baslik": x["baslik"], "ozet": x.get("ozet", "")[:160]} for i, x in enumerate(items)]
     prompt = f"""Aşağıdaki haber adaylarının her birine Türkiye'deki okur için önem puanı ver.
-{ONEM_OLCUTU}
+{ONEM_OLCUTU}{TR_OLCUTU if turkiye else ""}
 Aynı olayı anlatan haberlerden sadece EN YENİ ve KESİNLEŞMİŞ olanı (saat alanına bak; "bekleniyor" yerine
 "gerçekleşti") puanla, aynı konudaki eski/beklenti haberlerine 0 ver.
 DAHA ÖNCE PAYLAŞILANLAR listesindeki olaylara (önemli yeni gelişme yoksa) 0 ver.
@@ -444,18 +465,25 @@ DAHA ÖNCE PAYLAŞILANLAR listesindeki olaylara (önemli yeni gelişme yoksa) 0 
 DAHA ÖNCE PAYLAŞILANLAR:
 {json.dumps([h["h"] for h in HISTORY], ensure_ascii=False) if HISTORY else "(yok)"}
 
-SADECE JSON döndür: [{{"no": 0, "puan": 7}}, ...]
+SADECE JSON döndür: {'[{"no": 0, "puan": 7, "tr": true}, ...]' if turkiye else '[{"no": 0, "puan": 7}, ...]'}
 
 Adaylar:
 {json.dumps(lst, ensure_ascii=False)}"""
     try:
-        scores = {int(r["no"]): float(r.get("puan", 0)) for r in ask_claude(prompt) if "no" in r}
+        cevap = [r for r in ask_claude(prompt) if "no" in r]
+        scores = {int(r["no"]): float(r.get("puan", 0)) for r in cevap}
     except Exception as e:
         print(f"[eleme] puanlama yapılamadı, eleme atlandı: {e}")
-        return items[:keep]
+        return items if turkiye else items[:keep]
     for i in range(len(items)):          # akaryakıt zam/indirim haberi her zaman seçilsin
         if _akaryakit(items[i].get("baslik", "") + " " + items[i].get("ozet", "")[:200]) and scores.get(i, 0) > 0:
             scores[i] = 10.5
+    if turkiye:                          # gün içi: seçimi turkiye_sec() yapar
+        for r in cevap:
+            i = int(r["no"])
+            if 0 <= i < len(items):
+                items[i].update(_puan=scores[i], _tr=r.get("tr") is True)
+        return items
     order = sorted(scores, key=lambda i: scores[i], reverse=True)
     picked = [i for i in order if scores[i] >= MIN_SCORE and 0 <= i < len(items)]
     if len(picked) < keep:   # önemliler yetmezse sıradaki en yüksek puanlılarla tamamla (rutin 1-2 puanlılar hariç)
@@ -470,12 +498,35 @@ Adaylar:
     return [items[i] for i in picked[:keep]]
 
 
-def summarize_flash(news):
-    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için {FLASH_ITEMS} haber seç
+def flas_adaylari(news):
+    """Gün içi gönderinin adayları: (haberler, yazılacak haber sayısı, dünya haberi sayısı).
+    Güçlü Türkiye haberi azsa (gece, pazar sabahı) önce daha geniş saat aralığına bakılır."""
+    hepsi = lambda n: [dict(x, _kat=c) for c, items in _compact(n, per_cat=30).items() for x in items][:110]
+    flat = rank_news(hepsi(news), 0, turkiye=True)
+    if flat and not any("_tr" in x for x in flat):         # puanlama yapılamadı: eski davranış
+        return flat[:FLASH_ITEMS * 2], FLASH_ITEMS, 1
+    sec, tr = turkiye_sec(flat)
+    if tr < FLASH_ITEMS and FLASH_WINDOW_HOURS < 24:
+        genis = min(24, FLASH_WINDOW_HOURS * 2)
+        print(f"[seçim] Türkiye haberi az, son {genis} saate bakılıyor")
+        var = {x["baslik"] for x in flat}
+        ek = rank_news([x for x in hepsi(collect(genis)) if x["baslik"] not in var], 0, turkiye=True)
+        ek = [x for x in ek if not any(_benzer(x["baslik"], y["baslik"], 0.5) for y in sec)]
+        sec, tr = turkiye_sec(flat + ek)
+    dunya = sum(1 for x in sec if not x.get("_tr"))
+    for x in sec:
+        print(f"[seçim] {'TR   ' if x.get('_tr') else 'DÜNYA'} {x.get('_puan', 0):4.1f} {x['baslik'][:100]}")
+    return [{k: v for k, v in x.items() if k not in ("_tr", "_puan")} for x in sec], min(FLASH_ITEMS, len(sec)), dunya
+
+
+def summarize_flash(news, adet=0, dunya=1):
+    """adet: seçilecek haber sayısı; dunya: listedeki dünya haberi sayısı."""
+    adet = adet or FLASH_ITEMS
+    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için {adet} haber seç
 (aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
 SEÇİM KURALLARI:
-- En az {FLASH_ITEMS - 1} haber TÜRKİYE ile ilgili olsun (Türkiye'de geçen ya da Türkiye'yi doğrudan
-  etkileyen). En fazla 1 dünya haberi olabilir; o da sadece çok büyük bir gelişmeyse.
+- En az {adet - dunya} haber TÜRKİYE'de geçen ya da Türkiye'de yaşayanları doğrudan etkileyen haber olsun.
+  En fazla {dunya} dünya haberi olabilir. Türkiye'nin dış bir olayı kınaması ya da yorumlaması dünya haberidir.
 - En DİKKAT ÇEKİCİ haberleri seç: insanların hayatını doğrudan etkileyenler (zam, faiz, maaş, vergi,
   okul tatili, trafik, hava, deprem), büyük olaylar, son dakika gelişmeler, büyük maç sonuçları,
   merak uyandıran ilginç haberler. Rutin tören, ziyaret, kutlama ve protokol haberlerini seçme.
@@ -519,7 +570,7 @@ Ayrıca Instagram için:
   Ölüm, afet, suç, şiddet haberleri ve din/etnik köken/parti kavgasına dönüşebilecek konular hakkında soru
   SORMA; uygun haber yoksa "Sizce bugünün en önemli haberi hangisi?" yaz.
 - "kanca": Reels videosunun ilk saniyesinde dev harflerle yazılacak, kaydırmayı durduracak 2-4 kelime
-  (SİYASİ OLMAYAN en çarpıcı haberden — ekonomi, cebinize etkisi, hayatı etkileyen, spor; ör. "Benzine zam
+  (SİYASİ OLMAYAN en çarpıcı TÜRKİYE haberinden — ekonomi, cebinize etkisi, hayatı etkileyen, spor; ör. "Benzine zam
   geldi", "Asgari ücret belli oldu", "Okullar tatil").
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
 - "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
@@ -2016,7 +2067,7 @@ def kanca_uydur(cards, hook):
         hk = _kok(hook)
         puan = [len(hk & _kok(m.get("baslik", ""))) for m in cards]
         en = max(range(len(cards)), key=lambda i: puan[i])
-        if puan[en] >= 1 and (cards[en].get("kategori") != "Siyaset" or en == 0):
+        if puan[en] >= 1 and (en == 0 or (cards[en].get("kategori") != "Siyaset" and cards[en].get("turkiye", True))):
             return [cards[en]] + cards[:en] + cards[en + 1:], [hook]
         print(f"[reels] kanca '{hook}' kartlarla eşleşmedi -> ilk kartın başlığı kullanılıyor")
     b = re.sub(r"\s+", " ", str(cards[0].get("baslik", ""))).strip(" .!")
@@ -2354,12 +2405,11 @@ def main():
             images.append(headline_card(res["kartlar"][0], 0, (1200, 675)))
     elif MODE == "flash":
         news = collect(FLASH_WINDOW_HOURS)
-        flat = [dict(x, _kat=c) for c, items in _compact(news, per_cat=15).items() for x in items][:90]
-        flat = rank_news(flat, FLASH_ITEMS * 2)       # önce ele, sonra en önemlilerden seçip özetle
+        flat, adet, dunya = flas_adaylari(news)        # önce ele, sonra en önemlilerden seçip özetle
         if not flat:
             sys.exit("Haber bulunamadı.")
         insta.KAYNAK[:] = sorted({x.get("kaynak") for x in flat if x.get("kaynak")})
-        res = turkey_first(summarize_flash(flat), "maddeler", "kartlar")
+        res = turkey_first(summarize_flash(flat, adet, dunya), "maddeler", "kartlar")
         res["maddeler"] = tamamla(res.get("maddeler", []))
         tweets = build_flash(res["maddeler"][:X_FLASH_ITEMS], clean_tags(res.get("etiketler")))  # X: en önemli 4
         if not res.get("manset") and res.get("kartlar"):
