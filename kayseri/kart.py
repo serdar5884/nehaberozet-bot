@@ -15,7 +15,7 @@ W, H = 1080, 1920
 SIYAH, KIRMIZI, KOYU, SARI, BEYAZ, GRI = (8, 8, 11), (222, 14, 28), (120, 4, 14), (255, 196, 0), (255, 255, 255), (178, 180, 188)
 AYLAR = "OCAK ŞUBAT MART NİSAN MAYIS HAZİRAN TEMMUZ AĞUSTOS EYLÜL EKİM KASIM ARALIK".split()
 GUNLER = "PAZARTESİ SALI ÇARŞAMBA PERŞEMBE CUMA CUMARTESİ PAZAR".split()
-SAYFA, BIZ, BIZ_LINK = "@kayseri.guncelhaber38", "@nehaberozet", "instagram.com/nehaberozet"
+SAYFA, BIZ_LINK = "@kayseri.guncelhaber38", "instagram.com/nehaberozet"      # videoda bizim adımız geçmez, sonda yalnız link (Serdar, 27 Ara)
 SIMGE = {'yangin': 983608, 'kaza': 988687, 'araba': 983307, 'polis': 987451, 'operasyon': 987454, 'saglik': 984815, 'ambulans': 983087,
          'yol': 984162, 'kar': 984855, 'elektrik': 983617, 'su': 984460, 'okul': 984180, 'para': 983474, 'insan': 983044, 'insanlar': 985161,
          'yer': 983886, 'saat': 983376, 'bina': 985489, 'spor': 984248, 'uyari': 983078, 'onay': 986654, 'takvim': 986647, 'otobus': 983271,
@@ -308,7 +308,7 @@ def foto_sahne(k, f, etiket="SON DAKİKA"):
 def alt_imza(img, y):
     d = ImageDraw.Draw(img)
     f = yazi("orta", 36)
-    t = f"{SAYFA}   ×   {BIZ}"
+    t = SAYFA
     w = gen(t, f)
     d.rounded_rectangle([540 - w / 2 - 34, y - 31, 540 + w / 2 + 34, y + 31], 31, fill=(22, 24, 30), outline=(70, 72, 80), width=2)
     d.text((540, y), t, font=f, fill=BEYAZ, anchor="mm")
@@ -325,7 +325,6 @@ def kapanis():
         d.text((540, 1165 + i * 58), chr(SIMGE["asagi"]), font=yazi("simge", 78), fill=(SARI, KIRMIZI, SARI)[i], anchor="mm")
     golgeli(img, (540, 1385), "GELİŞMELER İÇİN TAKİPTE KALIN", yazi("egik", 70), SARI)
     alt_imza(img, 1480)
-    golgeli(img, (540, 1570), "NeHaberÖzet", yazi("kalin", 74), BEYAZ)
     d = ImageDraw.Draw(img)
-    d.text((540, 1634), BIZ_LINK, font=yazi("orta", 42), fill=(235, 235, 238), anchor="mm")
+    d.text((540, 1566), BIZ_LINK, font=yazi("orta", 46), fill=BEYAZ, anchor="mm")
     return img

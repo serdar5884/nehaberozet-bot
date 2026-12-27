@@ -32,7 +32,7 @@ PUAN (1-10): 9-10 çok kişiyi etkileyen (afet, büyük kaza, okul/ulaşım/alty
 
 YAZIM: Türkçe, tarafsız, sakin; abartı ve tık tuzağı yok. YALNIZCA metinlerde yazanı kullan; metinde olmayan rakam, isim, yer, neden YAZMA.
 Mağdur, yaralı, ölen ve şüphelilerin adını yazma (tanınmış yönetici, sporcu yazılabilir). "bugün, dün, yarın" yazma; gerekiyorsa tarihi yaz.
-Kesinleşmemişse öyle yaz (ör. "prensipte anlaştı").
+Kesinleşmemişse öyle yaz (ör. "prensipte anlaştı"). "Kaçak göçmen", "kaçak" deme: "düzensiz göçmen" yaz. Kaynakta "operasyon" yoksa operasyon deme.
 Her olay için:
 - "no": olayın numarası   - "puan"   - "tarih": olayın günü YYYY-MM-DD
 - "ust": beyaz üst başlık, en çok 26 karakter   - "vurgu": sarı büyük yazı, en çok 18 karakter; ikisi birlikte haberi anlatsın
@@ -43,9 +43,10 @@ Her olay için:
 - "baslik": açıklamanın ilk satırı, en çok 90 karakter, yalnız ilk harf ve özel adlar büyük   - "ozet": açıklama metni, 3-5 tam cümle (kim, ne, nerede, ne zaman, sonuç)
 - "foto": Wikimedia'da aranacak gerçek fotoğraf adları {{"kisi": ["metinde adı geçen TANINMIŞ kişinin tam adı"], "yer": ["olayın geçtiği yapı, kurum, stadyum ya da
   ilçenin Vikipedi'deki İngilizce adı, ör. \"Kadir Has Stadium\", \"Talas, Kayseri\""], "arama": ["Wikimedia'da 1-2 kelimelik arama, ör. \"Kayserispor\", \"Erciyes\""]}}.
-  Mağdur, şüpheli ya da tanınmamış kişi yazma. Habere uymayan yer yazma; uygun yoksa boş liste.
+  Mağdur, şüpheli ya da tanınmamış kişi yazma. Habere uymayan yer yazma; uygun yoksa boş liste. Olayın geçtiği ilçe metinde yazıyorsa ilçeyi her zaman ekle.
 KART DİLİ: "ust" + "vurgu" tek başına okununca doğru ve anlaşılır olmalı. Her maddede ust + vurgu + alt sırayla okununca TEK düzgün Türkçe cümle olmalı;
 kopuk etiket yazma ("Antalya kampı / Ömer Erdoğan / dahil olacak" YANLIŞ), "vurgu" cümlenin en önemli parçasıdır, aynı adı tekrarlama.
+İki bilgiyi tek maddeye sıkıştırma: 5-7 sözcük yeter ("Göçmenler merkezine teslim edilerek sınır dışı edilecek" YANLIŞ; "5 göçmen / geri gönderme / merkezinde" DOĞRU).
 İYİ ÖRNEK (yalnız biçim için, bilgisini kullanma):
 {{"ust": "Talas'ta su kesintisi", "vurgu": "8 saat sürecek", "yaprak": ["Planlı", "bakım"], "maddeler": [
  {{"simge": "su", "ust": "Kesinti sabah", "vurgu": "09.00'da başlayacak", "alt": ""}},
