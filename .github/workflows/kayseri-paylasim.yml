@@ -1,0 +1,29 @@
+name: Kayseri onaylı tek paylaşım
+on:
+  push:
+    branches: [kayseri-paylasim]
+permissions:
+  contents: write
+concurrency: kayseri-paylasim
+jobs:
+  paylas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r requirements.txt
+      - env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: flash
+        run: |
+          mkdir -p cikti
+          python -u tek/paylas.py > cikti/kayit.txt 2>&1 || echo "HATA" >> cikti/kayit.txt
+      - if: always()
+        run: |
+          cd cikti && git init -q -b kayseri-cikti && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Paylaşım kaydı"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" kayseri-cikti
