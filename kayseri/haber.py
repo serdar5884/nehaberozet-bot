@@ -149,8 +149,8 @@ def aciklama(k, olay, etiket):
     return "\n\n".join([
         f"{'🚨' if etiket == 'SON DAKİKA' else '📍'} {etiket}{' | KAYSERİ' if etiket == 'SON DAKİKA' else ''}\n{k['baslik']}", k["ozet"],
         f"🗓 {t.day} {kart.AYLAR[t.month - 1].replace('I', 'ı').replace('İ', 'i').capitalize()} {t.year}",
-        f"🤝 @{ORTAK} ile ortak gönderi\n🔔 Kayseri'den gelişmeler için iki sayfayı da takip et",
-        "Kaynak: " + ", ".join(siteler), "#kayseri #kayserihaber #sondakika #kayserisondakika #nehaberözet"])[:2150]
+        f"🔔 Kayseri'den gelişmeler için @{ORTAK} sayfasını takip et",
+        "Kaynak: " + ", ".join(siteler), "#kayseri #kayserihaber #sondakika #kayserisondakika"])[:2150]
 
 
 def paylas(video, kapak, metin):

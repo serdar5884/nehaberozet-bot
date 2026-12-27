@@ -1,7 +1,7 @@
 """Kayseri Güncel Haber 38 ortak Reels'inin tasarımı (1080x1920): kırmızı-siyah son dakika teması.
 
 Sahneler: 1) açılış: SON DAKİKA + tepe lambası   2) haber: beyaz/sarı manşet + tarih yaprağı + simgeli bilgiler (sırayla gelir)
-          3) "Detaylar açıklamada" + iki sayfa.  Fotoğraf kullanılmaz: ajans telifi ve yanlış fotoğraf riski yok.
+          3) "Detaylar açıklamada" + sayfanın adı.  Fotoğraf kullanılmaz: ajans telifi ve yanlış fotoğraf riski yok.
 Önemli yazılar 110-970 x 250-1560 arasında: Instagram'ın düğmeleri ve ızgara kırpması üstüne gelmez.
 """
 import math
@@ -15,7 +15,7 @@ W, H = 1080, 1920
 SIYAH, KIRMIZI, KOYU, SARI, BEYAZ, GRI = (8, 8, 11), (222, 14, 28), (120, 4, 14), (255, 196, 0), (255, 255, 255), (178, 180, 188)
 AYLAR = "OCAK ŞUBAT MART NİSAN MAYIS HAZİRAN TEMMUZ AĞUSTOS EYLÜL EKİM KASIM ARALIK".split()
 GUNLER = "PAZARTESİ SALI ÇARŞAMBA PERŞEMBE CUMA CUMARTESİ PAZAR".split()
-SAYFA, BIZ = "@kayseri.guncelhaber38", "@nehaberozet"
+SAYFA = "@kayseri.guncelhaber38"      # videoda yalnız bu sayfanın adı geçer (Serdar, 27 Ara)
 SIMGE = {'yangin': 983608, 'kaza': 988687, 'araba': 983307, 'polis': 987451, 'operasyon': 987454, 'saglik': 984815, 'ambulans': 983087,
          'yol': 984162, 'kar': 984855, 'elektrik': 983617, 'su': 984460, 'okul': 984180, 'para': 983474, 'insan': 983044, 'insanlar': 985161,
          'yer': 983886, 'saat': 983376, 'bina': 985489, 'spor': 984248, 'uyari': 983078, 'onay': 986654, 'takvim': 986647, 'otobus': 983271,
@@ -177,7 +177,7 @@ def acilis(etiket="SON DAKİKA!", parlak=1.0, tarih=None):
     y = 1450
     d.rectangle([0, y - 62, W, y + 62], fill=(14, 14, 18))
     d.line([(0, y - 62), (W, y - 62)], fill=(70, 70, 78), width=2)
-    for i, (s, t1, t2) in enumerate((("duyuru", "KAYSERİ'DEN", "HABERLER"), ("onay", "TEYİT EDİLMİŞ", "BİLGİ"), ("insanlar", "ORTAK", "GÖNDERİ"))):
+    for i, (s, t1, t2) in enumerate((("duyuru", "KAYSERİ'DEN", "HABERLER"), ("onay", "TEYİT EDİLMİŞ", "BİLGİ"), ("saat", "SICAĞI", "SICAĞINA"))):
         x = 118 + i * 300
         d.ellipse([x - 10, y - 38, x + 66, y + 38], fill=KIRMIZI)
         d.text((x + 28, y), chr(SIMGE[s]), font=yazi("simge", 46), fill=BEYAZ, anchor="mm")
@@ -262,7 +262,7 @@ def haber(k, adim=9, etiket="SON DAKİKA", detay=True):
 def alt_imza(img, y):
     d = ImageDraw.Draw(img)
     f = yazi("orta", 36)
-    t = f"{SAYFA}   ×   {BIZ}"
+    t = SAYFA
     w = gen(t, f)
     d.rounded_rectangle([540 - w / 2 - 34, y - 31, 540 + w / 2 + 34, y + 31], 31, fill=(22, 24, 30), outline=(70, 72, 80), width=2)
     d.text((540, y), t, font=f, fill=BEYAZ, anchor="mm")
