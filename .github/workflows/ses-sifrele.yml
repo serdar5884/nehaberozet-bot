@@ -1,0 +1,26 @@
+name: Müzikleri şifrele ve dene (paylaşmaz)
+on:
+  push:
+    branches: [ses-sifrele]
+permissions:
+  contents: write
+jobs:
+  sifrele:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q PyNaCl==1.6.1 || pip install -q PyNaCl
+      - env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: |
+          set -e
+          sha256sum ses/*.mp3 > /tmp/sha
+          python ses_coz.py sifrele
+          rm ses/*.mp3
+          python ses_coz.py
+          sha256sum -c /tmp/sha
+          mkdir /tmp/c && cp ses/*.enc /tmp/c && cd /tmp/c && git init -q -b ses-sifreli && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Şifreli müzikler"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ses-sifreli
