@@ -530,10 +530,30 @@ def flas_adaylari(news):
     return [{k: v for k, v in x.items() if k not in ("_tr", "_puan", "_olay")} for x in sec], min(FLASH_ITEMS, len(sec)), dunya
 
 
+def kaynaktan_mi(res, news):
+    """Yazılan her haber gerçekten verilen adaylardan mı? Claude sayı tutturmak için DAHA ÖNCE PAYLAŞILANLAR listesinden
+    eski haberi yeniden yazabiliyor; adaylardan hiçbirine uymayan ve aynı adayı ikinci kez anlatan kart atılır."""
+    kok = [_kok(x["baslik"] + " " + x.get("ozet", "")) for x in news]
+    kalan, dolu = [], set()
+    for k in res.get("kartlar") or []:
+        b = _kok(k.get("baslik", "") + " " + k.get("metin", "")) - {"oldu", "yeni"}
+        ortak = [len(b & x) for x in kok]
+        i = max(range(len(kok)), key=lambda j: ortak[j])
+        if ortak[i] >= 3 and ortak[i] * 2 >= len(b) and i not in dolu:
+            dolu.add(i)
+            kalan.append(k)
+        else:
+            print(f"[seçim] atıldı (kaynakta yok ya da aynı olay, {ortak[i]}/{len(b)}): {k.get('baslik', '')}")
+    if len(kalan) >= 2:
+        res["kartlar"] = kalan
+    return res
+
+
 def summarize_flash(news, adet=0, dunya=1):
     """adet: seçilecek haber sayısı; dunya: listedeki dünya haberi sayısı."""
     adet = adet or FLASH_ITEMS
-    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için TAM {adet} haber seç, fazlasını yazma
+    prompt = f"""Son saatlerin haberleri aşağıda. Türkiye'deki okur için en çok {adet} haber seç
+(SADECE en alttaki "Haberler" listesinden; daha önce paylaşılanlardan ASLA haber yazma; liste yetmezse daha az yaz)
 (aynı olay farklı ajanslardan gelse de bir kez yaz) ve her birini en fazla {FLASH_CHARS} karakterle, 1-2 cümleyle özetle.
 SEÇİM KURALLARI:
 - En az {adet - dunya} haber TÜRKİYE'de geçen ya da Türkiye'de yaşayanları doğrudan etkileyen haber olsun.
@@ -2426,6 +2446,7 @@ def main():
             sys.exit("Haber bulunamadı.")
         insta.KAYNAK[:] = sorted({x.get("kaynak") for x in flat if x.get("kaynak")})
         res = turkey_first(summarize_flash(flat, adet, dunya), "maddeler", "kartlar")
+        res = kaynaktan_mi(res, flat)
         res["kartlar"] = (res.get("kartlar") or [])[:adet]         # Claude bazen istenenden çok haber yazıyor
         metin = [k.get("metin") for k in res["kartlar"]]
         if metin and all(metin) and len(set(metin)) == len(metin):  # açıklamada yalnız karttaki haberler, aynı sırayla
