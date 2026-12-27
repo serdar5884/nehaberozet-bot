@@ -38,7 +38,7 @@ Her olay için:
 - "no": olayın numarası   - "puan"   - "tarih": olayın günü YYYY-MM-DD
 - "ust": beyaz üst başlık, en çok 26 karakter   - "vurgu": sarı büyük yazı, en çok 18 karakter; ikisi birlikte haberi anlatsın
 - "yaprak": tarih yaprağına iki çok kısa satır, her biri en çok 12 karakter
-- "maddeler": TAM 3 bilgi; her biri {{"simge", "ust", "vurgu", "alt"}}; her satır en çok 19 karakter, "alt" boş olabilir; üç satır birlikte okununca tam cümle olsun
+- "maddeler": TAM 3 bilgi; her biri {{"simge", "ust", "vurgu", "alt"}}; her satır en çok 19 karakter, "alt" boş olabilir
   simge şunlardan biri: {simgeler}
 - "ses": videoda okunacak 2-3 cümle, 25-40 kelime, "Son dakika" deme
 - "baslik": açıklamanın ilk satırı, en çok 90 karakter, yalnız ilk harf ve özel adlar büyük   - "ozet": açıklama metni, 3-5 tam cümle (kim, ne, nerede, ne zaman, sonuç)
@@ -62,9 +62,10 @@ KAYNAKLAR: {kaynaklar}
 GÖNDERİ: {gonderi}
 
 Her cümleyi ve her kart satırını kaynaklarla karşılaştır. SADECE JSON döndür:
-{{"desteksiz": ["kaynakta açıkça yazmayan ya da çelişen her ifade"], "kayseri": olay Kayseri ilinde mi ya da Kayseri kurumuyla mı ilgili (true/false),
+{{"desteksiz": ["kaynakta bulunmayan ya da kaynakla çelişen BİLGİ (rakam, isim, yer, olay, sıfat); eş anlamlı anlatım ve kısaltma sorun değildir"], "kayseri": olay Kayseri ilinde mi ya da Kayseri kurumuyla mı ilgili (true/false),
 "kesin": olay gerçekleşmiş ya da resmen duyurulmuş mu, BAŞLIK ve KART da kaynağın kesinlik derecesini doğru yansıtıyor mu; kaynak "prensipte anlaştı" derken gönderi "getirildi" diyorsa false (true/false), "eski": olay 36 saatten eski mi (true/false),
-"uygunsuz": mağdur/şüpheli adı, çocuk, intihar, cinsel içerik, hakaret, siyasi taraf var mı (true/false), "anlasilir": Türkçesi düzgün mü ve her kart satırı tek başına anlamlı, doğru bir cümle mi; kopuk etiketler varsa false (true/false),
+"uygunsuz": mağdur/şüpheli adı, çocuk, intihar, cinsel içerik, hakaret, siyasi taraf var mı (true/false), "anlasilir": okur haberi doğru anlar mı (true/false). kart_manseti gazete manşetidir, tarih_yapragi_etiketi iki sözcüklük etikettir: yüklemsiz olmaları normaldir.
+ kart_cumleleri'nin her biri düzgün, tek bir Türkçe cümle ya da cümlecik olmalı; anlamsız sözcük yığını varsa false. Üslup beğenisi için false deme,
 "oneri": "anlasilir ya da kesin false ise neyin nasıl düzeltileceği, tek cümle"}}"""
 
 
@@ -134,9 +135,15 @@ def kod_denetimi(k, olay, simdi):
     return s
 
 
+def _yapi(k):
+    d = _duz(k)
+    return {"olay_tarihi": str(k["tarih"]), "kart_manseti": d[0], "tarih_yapragi_etiketi": d[1], "kart_cumleleri": d[2:-3], "seslendirme": k["ses"],
+            "aciklama_basligi": k["baslik"], "aciklama": k["ozet"]}
+
+
 def _denetle(k, olay, simdi):
     d = gemini.sor(DENET.format(simdi=simdi.strftime("%d.%m.%Y %H:%M"), kaynaklar=json.dumps(olay["metinler"], ensure_ascii=False),
-                                gonderi=json.dumps(_duz(k) + ["olay tarihi: " + str(k["tarih"])], ensure_ascii=False)), gemini.DENETLEYEN)
+                                gonderi=json.dumps(_yapi(k), ensure_ascii=False, indent=1)), gemini.DENETLEYEN)
     return [f"denetim: {x}" for x in (d.get("desteksiz") or [])] + [f"denetim: {a} = {d.get(a)}" for a, iyi in (
         ("kayseri", True), ("kesin", True), ("eski", False), ("uygunsuz", False), ("anlasilir", True)) if d.get(a) is not iyi] + (
         [f"öneri: {d['oneri']}"] if d.get("oneri") and (d.get("anlasilir") is not True or d.get("kesin") is not True) else [])
@@ -158,12 +165,12 @@ def sec(simdi, saat, gecmis):
         if not isinstance(no, int) or not 0 <= no < len(O) or float(k.get("puan") or 0) < EN_AZ_PUAN:
             continue
         olay = O[no]
-        for tur in (1, 2):
+        for tur in (1, 2, 3):
             sorun = kod_denetimi(k, olay, simdi) or _denetle(k, olay, simdi)
-            print(f"[kayseri] {'✅' if not sorun else '❌'} {k.get('baslik')} (puan {k.get('puan')}, deneme {tur})", *sorun, sep="\n    ")
+            print(f"[kayseri] {'✅' if not sorun else '❌'} {k.get('baslik')} (puan {k.get('puan')}, deneme {tur})", *sorun, "kart: " + " | ".join(_duz(k)[:-3]), sep="\n    ")
             if not sorun:
                 return k, olay
-            if tur == 1:                                   # sorunları yazana bildir, bir kez düzeltsin
+            if tur < 3:                                    # sorunları yazana bildir, düzeltsin (en çok iki kez)
                 k["tarih"] = str(k.get("tarih"))
                 y = gemini.sor(DUZELT.format(sorunlar=json.dumps(sorun, ensure_ascii=False), gonderi=json.dumps(k, ensure_ascii=False),
                                              kaynaklar=json.dumps(olay["metinler"], ensure_ascii=False)), gemini.YAZAN)

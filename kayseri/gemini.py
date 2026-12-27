@@ -26,13 +26,14 @@ def sor(istek, modeller):
     son = ""
     for model in modeller:
         for deneme in range(2):
+            t0 = time.time()
             try:
                 r = requests.post(API.format(model), timeout=60, headers={"x-goog-api-key": anahtar}, json={
                     "contents": [{"role": "user", "parts": [{"text": istek}]}],
                     "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192}})
             except requests.RequestException as e:
                 son = type(e).__name__
-                print(f"[gemini] {model}: {son}")
+                print(f"[gemini] {model}: {son} ({time.time() - t0:.0f} sn)")
                 break                                        # cevap vermeyen modelde bekleme, sıradakine geç
             if r.status_code in (429, 403, 404, 400):       # sınır dolu / model yok: sıradaki model
                 son = f"{model}: {r.status_code} {_hata(r)}"
@@ -43,6 +44,7 @@ def sor(istek, modeller):
                 print(f"[gemini] {son}")
                 time.sleep(6)
                 continue
+            print(f"[gemini] {model}: {time.time() - t0:.0f} sn")
             j = r.json()
             u = j.get("usageMetadata", {})
             KULLANIM.append((model, u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0)))
