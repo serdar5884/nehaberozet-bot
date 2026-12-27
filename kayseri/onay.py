@@ -69,7 +69,7 @@ def hazirla():
                     "message": "Kayseri onay dosyası", "branch": dal, "content": base64.b64encode(f.read()).decode()})
         adres = f"https://github.com/{depo}/raw/{dal}/onay/"
         k = insta._gh("POST", "issues", "onay konusu", json={"title": f"Kayseri onayı: {s['baslik']}", "labels": [ETIKET], "assignees": [depo.split("/")[0]], "body": "\n\n".join([
-            f"@{depo.split('/')[0]} paylaşmam için bu konuya **Gönder** yaz, istemiyorsan **Geç** yaz. "Gönder" dersen @\u200bnehaberozet'te hem ortak Reels hem hikâye olarak çıkar. Cevap gelmezse {OMUR_SAAT} saat sonra silinir.",
+            f"@{depo.split('/')[0]} paylaşmam için bu konuya **Gönder** yaz, istemiyorsan **Geç** yaz. Onaylarsan @\u200bnehaberozet sayfasında hem ortak Reels hem hikâye olarak çıkar. Cevap gelmezse {OMUR_SAAT} saat sonra silinir.",
             f"**[Videoyu aç]({adres}kayseri.mp4)**", f"![kapak]({adres}kayseri_kapak.jpg)", "**Açıklama**\n\n```\n" + s["metin"].replace("```", "") + "\n```",
             "**Haberin kaynakları**\n\n" + "\n".join(f"- {x}" for x in s["kaynaklar"]), f"<!-- dal:{dal} -->"])})
     except Exception:
