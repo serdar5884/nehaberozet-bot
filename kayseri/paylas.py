@@ -6,6 +6,7 @@ Kapatmak: kayseri/ayar.json -> "acik": false.   python -m kayseri.paylas   (DRY_
 import datetime
 import json
 import os
+import re
 import sys
 
 import requests
@@ -23,7 +24,13 @@ def acik():
         return json.load(f).get("acik") is True
 
 
-def _engel(baslik):
+def ortusme(a, b):
+    """İki açıklamanın haber bölümünde ortak sözcük kökü oranı (başlık farklı yazılsa da aynı olayı yakalar)."""
+    A, B = ({w[:5] for w in re.findall(r"[a-z0-9]{4,}", kaynak.sade(t.split("🗓")[0])) if w[:5] != "kayse"} for t in (a, b))
+    return len(A & B) / max(1, min(len(A), len(B)))
+
+
+def _engel(baslik, metin):
     """Instagram'daki son gönderilere bakar: aynı haber çıkmış mı, bugünkü sınır dolmuş mu? Okunamazsa hata verir (paylaşılmaz)."""
     r = requests.get(f"{insta.API}/{insta._user_id()}/media", timeout=30, params={
         "fields": "caption,timestamp", "limit": 50, "access_token": insta.IG_TOKEN})
@@ -35,7 +42,7 @@ def _engel(baslik):
         return f"bugünkü sınır doldu ({n})"
     for x in son:
         eski = (x["caption"].split("\n") + ["", ""])[1]
-        if kaynak.benzer(baslik, eski) >= .5:
+        if kaynak.benzer(baslik, eski) >= .5 or ortusme(metin, x["caption"]) >= .4:
             return f"bu haber zaten paylaşılmış: {eski}"
     return None
 
@@ -76,7 +83,7 @@ def main():
         return print("[paylaş] kapalı (ayar.json)")
     if IMZA not in metin:
         sys.exit("[paylaş] açıklamada ortaklık satırı yok, paylaşılmadı")
-    engel = _engel(baslik)
+    engel = _engel(baslik, metin)
     if engel:
         return print("[paylaş] paylaşılmadı:", engel)
     if DRY_RUN:

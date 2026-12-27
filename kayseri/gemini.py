@@ -11,6 +11,8 @@ import requests
 API = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 YAZAN = [m.strip() for m in os.getenv("GEMINI_YAZAN", "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.8-flash").split(",")]
 DENETLEYEN = [m.strip() for m in os.getenv("GEMINI_DENETLEYEN", "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.8-flash").split(",")]
+HIZLI = ["gemini-3.5-flash-lite", "gemini-3.6-flash"]      # ilk denetim: ucuz ve çabuk eler
+GUCLU = ["gemini-3.6-flash", "gemini-3.8-flash"]           # son denetim: cevap vermezse haber paylaşılmaz
 _KUSKUN = set()        # bu çalışmada zaman aşımına uğrayan / yoğun olan modeller: bir daha beklenmez
 KULLANIM = []          # (model, girdi token, çıktı token)
 
