@@ -42,7 +42,7 @@ def _engel(baslik, metin):
         return f"bugünkü sınır doldu ({n})"
     for x in son:
         eski = (x["caption"].split("\n") + ["", ""])[1]
-        if kaynak.benzer(baslik, eski) >= .5 or ortusme(metin, x["caption"]) >= .4:
+        if kaynak.benzer(baslik, eski) >= .5 or ortusme(metin, x["caption"]) >= .52:
             return f"bu haber zaten paylaşılmış: {eski}"
     return None
 
