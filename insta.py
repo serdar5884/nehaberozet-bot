@@ -91,8 +91,12 @@ def _upload_github(path):
         _gh("PUT", f"contents/{ad}", "GitHub yükleme", json={
             "message": "geçici görsel", "branch": _gh_dal, "content": base64.b64encode(f.read()).decode()})
     url = _gh("GET", f"contents/{ad}", "GitHub link", params={"ref": _gh_dal})["download_url"]
-    r = requests.get(url, timeout=60, stream=True)      # Instagram gibi anahtarsız aç: gerçekten erişiliyor mu?
-    r.close()
+    for bekle in (2, 5, 10, 0):      # Instagram gibi anahtarsız aç: gerçekten erişiliyor mu? (GitHub ara sıra kısa süreli 503 veriyor)
+        r = requests.get(url, timeout=60, stream=True)
+        r.close()
+        if r.ok or not bekle:
+            break
+        time.sleep(bekle)
     if not r.ok:
         raise RuntimeError(f"GitHub linki açılmadı: {r.status_code}")
     return url
