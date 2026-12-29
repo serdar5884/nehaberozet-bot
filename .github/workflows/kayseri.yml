@@ -53,6 +53,7 @@ jobs:
         if: steps.butce.outputs.devam == '1'
         env:            # bu adımda Instagram ve Claude anahtarı bilerek yok
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           MODE: flash
         run: python -u -m kayseri.kural
       - if: steps.hazirla.outputs.hazir == '1' && github.run_attempt == 1      # "yeniden çalıştır" ikinci kez paylaşmasın
@@ -67,6 +68,7 @@ jobs:
       - if: always() && steps.butce.outputs.devam == '1' && github.run_attempt == 1
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}

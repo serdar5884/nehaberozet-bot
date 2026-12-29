@@ -12,7 +12,7 @@ import json
 import os
 import re
 
-from kayseri import gemini, kart, kaynak
+from kayseri import gemini, groq, kart, kaynak
 
 TR = kaynak.TR
 HESAP, BIZ = "kayseri.guncelhaber38", "nehaberozet"
@@ -200,9 +200,15 @@ _IYI = {"kayseri": True, "kesin": True, "eski": False, "uygunsuz": False, "anlas
 
 def _denetle(k, olay, simdi, gecmis, modeller):
     """Yapay zekâ denetimi. Eksik ya da kuşkulu her cevap sorun sayılır."""
-    d = gemini.sor(DENET.format(simdi=simdi.strftime("%d.%m.%Y %H:%M"), kaynaklar=json.dumps(olay["metinler"], ensure_ascii=False),
-                                gecmis=json.dumps([g["baslik"] for g in gecmis], ensure_ascii=False),
-                                gonderi=json.dumps(_yapi(k), ensure_ascii=False, indent=1)), modeller)
+    soru = DENET.format(simdi=simdi.strftime("%d.%m.%Y %H:%M"), kaynaklar=json.dumps(olay["metinler"], ensure_ascii=False),
+                        gecmis=json.dumps([g["baslik"] for g in gecmis], ensure_ascii=False),
+                        gonderi=json.dumps(_yapi(k), ensure_ascii=False, indent=1))
+    try:
+        d = gemini.sor(soru, modeller)
+    except gemini.SinirDoldu:
+        if modeller is not gemini.GUCLU:          # Groq yalnız son denetimin yedeği
+            raise
+        d = groq.sor(soru)
     s = [f"denetim: {x}" for x in (d.get("desteksiz") or [])] + [f"denetim: kişi adı {x}" for x in (d.get("kisi_adlari") or [])]
     s += [f"denetim: {a} = {d.get(a)}" for a, iyi in _IYI.items() if d.get(a) is not iyi]
     return s + ([f"öneri: {d['oneri']}"] if s and d.get("oneri") else [])
