@@ -139,6 +139,9 @@ def kisi_denetimi(k, olay):
     return s
 
 
+_ANI = re.compile(r"yangın|kaza|deprem|çarpış|devril|kavga|bıçak|silah|cinayet|cesed|çığ|göçük|patlama")
+
+
 def kod_denetimi(k, olay, simdi):
     """Yapay zekâya bırakılmayan kontroller. Sorun listesi döndürür (boşsa geçti)."""
     s = []
@@ -153,6 +156,9 @@ def kod_denetimi(k, olay, simdi):
             m[a] = str(m.get(a) or "").strip(" .,;:-")
     if len(k.get("maddeler") or []) < 2 or len(k.get("yaprak") or []) != 2 or not all(k.get(a) for a in ("ust", "vurgu", "ses", "baslik", "ozet")):
         return s + ["eksik alan"]
+    ilk = olay["ilk"].date()          # kaza, yangın gibi bir olay, ilk haberinden sonraki bir günde olmuş olamaz
+    if ilk < k["tarih"] <= simdi.date() and _ANI.search(kaynak.kucuk(" ".join([k["baslik"], k["ozet"]]))):
+        s.append(f"olay tarihi yanlış: ilk haber {ilk:%Y-%m-%d} tarihli, olay daha sonra olamaz")
     if len(k["ust"]) > 34 or len(k["vurgu"]) > 26 or any(len(str(m.get(a) or "")) > 26 for m in k["maddeler"] for a in ("ust", "vurgu", "alt")):
         s.append("kart yazısı uzun")
     ham = " ".join(m["baslik"] + " " + m["metin"] for m in olay["metinler"]) + " " + " ".join(h["baslik"] + " " + h["ozet"] for h in olay["haberler"])
@@ -204,9 +210,9 @@ def _denetle(k, olay, simdi, gecmis, modeller):
 
 def sec(simdi, saat, gecmis):
     """Paylaşılacak haberi seçer: (kart sözlüğü, olay) ya da (None, None)."""
-    O = [o for o in kaynak.olaylar(kaynak.topla(saat, simdi)) if o["dogru"]]
+    O = kaynak.guncel_olaylar(saat, simdi)
     O = [o for o in O if not any(kaynak.benzer(h["baslik"], g["baslik"]) >= .5 or h["baslik"] in g["kaynak_basliklar"] for h in o["haberler"] for g in gecmis)]
-    O = [o for o in (kaynak.metin_ekle(o) for o in O[:16]) if o["metinler"]]
+    O = kaynak.eskileri_ele([o for o in (kaynak.metin_ekle(o) for o in O[:16]) if o["metinler"]], simdi)
     print(f"[kayseri] doğrulanmış ve metni okunan yeni olay: {len(O)}")
     if not O:
         return None, None

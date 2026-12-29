@@ -205,6 +205,24 @@ def _sayfa(url):
     return temiz(b.group(1)) if b else "", t, metin[:2500]
 
 
+EN_ESKI_SAAT = 18      # olay ilk kez bundan önce haber olduysa güncel sayılmaz (ertesi gün devam haberi gelse bile)
+
+
+def eskileri_ele(O, simdi):
+    """İlk haberi EN_ESKI_SAAT'ten eski olan olayları çıkarır; hangilerinin elendiği kayda yazılır."""
+    sinir = simdi - datetime.timedelta(hours=EN_ESKI_SAAT)
+    for o in (o for o in O if o["ilk"] < sinir):
+        print(f"[güncellik] eski, elendi (ilk haber {o['ilk']:%d.%m %H:%M}): {o['haberler'][-1]['baslik']}")
+    return [o for o in O if o["ilk"] >= sinir]
+
+
+def guncel_olaylar(saat, simdi):
+    """Son `saat` saatte haberi çıkan, doğrulanmış ve güncel olaylar. İlk haberin zamanını bulmak için daha geriye de bakılır."""
+    O = olaylar(topla(max(saat, EN_ESKI_SAAT + 18), simdi))
+    yeni = simdi - datetime.timedelta(hours=saat)
+    return eskileri_ele([o for o in O if o["dogru"] and o["son"] >= yeni], simdi)
+
+
 def metin_oku(url):
     return _sayfa(url)[2]
 
@@ -236,7 +254,11 @@ def metin_ekle(olay, en_cok=3):
             break
         if h["link"] and h["alan"] not in gorulen:
             gorulen.add(h["alan"])
-            m = h.get("metin") or metin_oku(h["link"])
+            m = h.get("metin")
+            if not m:
+                _, t, m = _sayfa(h["link"])
+                if t and t < olay["ilk"]:          # akıştaki saat yeni görünse de sayfa daha önce yayınlanmış
+                    olay["ilk"] = t
             if len(m) < 120:
                 m = h["ozet"]
             if len(m) >= 80 and kayseri_mi(h["baslik"] + " " + m):
