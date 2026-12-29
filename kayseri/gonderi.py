@@ -10,7 +10,7 @@ import requests
 from PIL import Image
 
 import insta
-from kayseri import haber, kart, kural, paylas
+from kayseri import gemini, haber, kart, kural, paylas
 
 SAATLER = (10, 14, 18)
 FOTO_SINIRI = 2                                              # 3 Reels + 2 fotoğraf = günde en çok 5 haber
@@ -48,7 +48,10 @@ def main():
     if not paylas.DRY_RUN and sum(1 for x in gecmis if x.get("foto") and x["t"][:10] == simdi.date().isoformat()) >= FOTO_SINIRI:
         return print("[gönderi] bugünkü fotoğraf sınırı doldu")
     haber.SEC += "\nÖNCELİK: elektrik/su kesintisi, yol kapanması, ulaşım değişikliği, kar/buz uyarısı ve resmi duyurular."
-    k, olay = haber.sec(simdi, 13 if simdi.hour < 12 else 7, gecmis)
+    try:
+        k, olay = haber.sec(simdi, 13 if simdi.hour < 12 else 7, gecmis)
+    except gemini.SinirDoldu as e:
+        return print(f"[gönderi] Gemini şu an yanıt vermiyor ({e}); bu turda paylaşım yok")
     if not k:
         return print("[gönderi] uygun haber yok")
     etiket = "SON DAKİKA" if simdi - olay["ilk"] <= datetime.timedelta(hours=haber.SON_DAKIKA_SAAT) else "KAYSERİ GÜNDEMİ"
