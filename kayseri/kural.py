@@ -38,6 +38,12 @@ REELS_SINIRI = haber.GUNLUK_SINIR
 haber.aciklama = aciklama
 haber.SEC += "\nÖZET: kaynak cümlelerini kopyalama; yalnız olguları al, kendi cümlelerinle ve kendi sıralamanla yaz."
 
+# Olay tarihi haberin yayın günü değildir (28 Ara akşamı çıkan yangın, ertesi sabahki haberler yüzünden 29 Ara yazılmıştı).
+TARIH = ("TARİH: \"tarih\" olayın gerçekleştiği gündür, haberin yayınlandığı ya da sonucun görüntülendiği gün değil. Metinler aynı olayı farklı saatlerde "
+         "anlatıyorsa en erken haberin saatine bak: gece ya da akşam olan olay sabah haberlerinde önceki güne aittir.")
+haber.SEC = haber.SEC.replace("SADECE JSON:", TARIH + "\nSADECE JSON:")
+haber.DENET = haber.DENET.replace("SADECE JSON döndür:", "olay_tarihi bu kurala uymuyorsa \"desteksiz\" listesine yaz. " + TARIH + "\nSADECE JSON döndür:")
+
 if __name__ == "__main__":
     haber.gecmis_oku = gecmis_oku
     haber.main()
