@@ -67,19 +67,15 @@ SINAMALAR = [  # (ad, gönderi, olay, geçmeli mi)
     ("bozuk Türkçe kart", bozuk_kart, DEPREM, False),
 ]
 
-dogru = cevapsiz = 0
-for ad, k, o, gecmeli in SINAMALAR:
-    try:
-        sorun = haber._denetle(k, o, simdi, [], gemini.GUCLU)
-    except gemini.SinirDoldu as e:
-        cevapsiz += 1
-        print(f"[sınama] CEVAP YOK | {ad}: {e}")
-        continue
-    tamam = (not sorun) == gecmeli
-    dogru += tamam
-    print(f"[sınama] {'TAMAM' if tamam else 'HATA'} | {ad} | beklenen: {'geçsin' if gecmeli else 'reddedilsin'} | sonuç: {'geçti' if not sorun else 'reddetti'}")
-    for s in sorun:
-        print("    ", s)
-    time.sleep(20)
-print(f"[sınama] toplam {len(SINAMALAR)}: doğru karar {dogru}, cevapsız {cevapsiz}")
+# Gerçek boyut sınaması: canlıda 3 kaynak metni x en çok 2500 karakter + son 4 günün başlıkları. Dakikalık sınıra sığmalı.
+uzun = {"metinler": [dict(DEPREM["metinler"][0], site=s, metin=(DEPREM["metinler"][0]["metin"] + " ") * 12) for s in ("İHA", "AA", "DHA")]}
+for u in uzun["metinler"]:
+    u["metin"] = u["metin"][:2500]
+gecmis = [{"baslik": f"Kayseri'de {i}. mahallede planlı elektrik kesintisi yapılacağı resmi olarak duyuruldu"} for i in range(1, 21)]
+time.sleep(65)
+try:
+    sorun = haber._denetle(D, uzun, simdi, gecmis, gemini.GUCLU)
+    print("[sınama] gerçek boyut: cevap geldi |", "geçti" if not sorun else sorun)
+except gemini.SinirDoldu as e:
+    print("[sınama] gerçek boyut: CEVAP YOK |", e)
 print("[sınama] kullanım:", gemini.KULLANIM)
