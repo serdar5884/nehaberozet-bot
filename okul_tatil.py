@@ -13,7 +13,7 @@ import argparse, datetime, json, os, re, urllib.parse
 
 from okul_yardim import PLAKA, http_get, tr_sira
 import valilik_metin
-import claude_teyit
+import hava_okul  # okul tatili kararları ve teyidi Bugün hava nasıl botundan (claude_teyit artık kullanılmıyor)
 
 TR = datetime.timezone(datetime.timedelta(hours=3))
 DURUM = "okul_durum.json"
@@ -480,20 +480,21 @@ def main():
     os.makedirs(a.cikti, exist_ok=True)
     simdi = datetime.datetime.now(TR)
     durum = json.load(open(DURUM, encoding="utf-8")) if os.path.exists(DURUM) else {}
+    hk = None
     if a.demo:
         bulunan = {(simdi.date() + datetime.timedelta(days=1)).isoformat():
                    {il: "demo" for il in ["Sivas", "Kars", "Ardahan", "Erzurum", "Ağrı", "Bayburt", "Yozgat", "Tokat"]}}
-    elif not tarama_saati_mi(simdi, durum):
-        # Gündüz karar çıkmaz: haber/kaynak taraması yalnızca 19:00-01:00 ve 05:30-09:30 arasında, en az 15 dk arayla.
-        # Elle eklenen kararlar (okul_elle.json) bu saatlerin dışında da paylaşılır.
-        print("Okul tatili taraması bu saatte yapılmıyor (kış ayları, 18:00-01:00, en az 10 dk arayla).")
-        bulunan = {}
     else:
-        durum["_son_tarama"] = simdi.isoformat()
-        bulunan = duyurular(simdi)
-        if True:  # valiliklerin kendi siteleri / Instagram hesapları
-            for gun_s, iller in valilik_kararlari(simdi).items():  # resmi karar haberin yerine geçer
-                bulunan.setdefault(gun_s, {}).update(iller)
+        # Kendi taramamız ve teyidimiz yok: Bugün hava nasıl botunun teyit ettiği iller (aynı teyit) paylaşılır.
+        try:
+            hk = hava_okul.kararlar(simdi)
+        except Exception as e:
+            print("Hava botunun okul durumu okunamadı, paylaşım yok:", e)
+            hk = None
+        bulunan = {}
+        for gun_s, iller in (hk or {}).items():
+            for il, k in iller.items():
+                bulunan.setdefault(gun_s, {})[il] = dict(k, hava=True)
     yok = set()
     # elle eklenen, doğrulanmış duyurular: okul_elle.json {"2026-12-01": {"Kırklareli": ["Kofçaz", "Vize"], "Kars": []}}
     # (boş liste = ilin tamamı)
@@ -511,6 +512,7 @@ def main():
                 bulunan.setdefault(gun_s, {})[il] = {"kaynak": "Elle doğrulandı", "tum": tas or not ilc,
                                                      "ilceler": [] if tas else list(ilc), "elle": True, "tasimali": tas}
     paylasim = []
+    bekleyen = False
     for gun_s, iller in sorted(bulunan.items()):
         d = durum.setdefault(gun_s, {"iller": {}, "paylasilan": [], "son": ""})
         kapsam = d.setdefault("kapsam", {})
@@ -522,6 +524,13 @@ def main():
             if isinstance(k, str):  # demo
                 k = {"kaynak": k, "tum": True, "ilceler": []}
             d["iller"].setdefault(il, k["kaynak"])
+            if k.get("hava") and not k.get("elle"):
+                eski_ks = kapsam.get(il, {})
+                kapsam[il] = {"tum": k["tum"], "ilceler": list(k["ilceler"]), "tasimali": k["tasimali"],
+                              "tum_acik": k["tum_acik"], "hava": True, "teyit": k["teyit"],
+                              "notlar": eski_ks.get("notlar", []),
+                              "linkler": [k["teyit"]["kaynak"]] if k["teyit"].get("kaynak") else []}
+                continue
             if k.get("elle"):
                 kapsam[il] = {"tum": k["tum"], "ilceler": list(k["ilceler"]), "elle": True, "tasimali": k.get("tasimali", False),
                               "tum_acik": not k.get("tasimali") and not k["ilceler"],
@@ -552,9 +561,12 @@ def main():
             ks["kesin"] = bool(ks["tum_acik"] or ks["ilceler"] or ks["tasimali"] or ks["tam_kaynak"] or ks["ilce_sayi"] or ks["kaynak_say"] >= 3)
         def guvenilir(il):
             ks = kapsam.get(il, {})
-            if ks.get("elle"):
+            if ks.get("elle") or ks.get("hava"):
                 return True
             return ks.get("kesin", True) and (len(ks.get("siteler", [])) >= 2 or ks.get("tam_metin"))
+        if not a.demo:  # yalnızca hava botunun şu an teyitli tuttuğu iller
+            for il in [x for x in d["iller"] if x not in iller and not kapsam.get(x, {}).get("elle")]:
+                d["iller"].pop(il, None); kapsam.pop(il, None)
         kesinler = [il for il in d["iller"] if guvenilir(il)]
         for il in set(d["iller"]) - set(kesinler):
             print("Kapsam belirsiz, bekleniyor:", il)
@@ -569,14 +581,10 @@ def main():
                 t = ks.get("teyit")
                 if ks.get("elle") or (il in paylasilmis and not t):  # teyitten önce paylaşılmış eski kayıtlar
                     continue
-                eski = t and (simdi - datetime.datetime.fromisoformat(t["zaman"])).total_seconds() > 3600
-                if not t or (not t["dogru"] and eski):  # reddedilen il en erken 1 saat sonra yeniden sorulur
-                    kz = "taşımalı eğitim" if ks.get("tasimali") else ("il geneli" if ks.get("tum") else
-                                                                       "ilçeler: " + ", ".join(ks.get("ilceler", [])))
-                    t = claude_teyit.teyit(il, gun_yazi, bugun_yazi, kz, d["iller"].get(il, ""))
-                    t["zaman"] = simdi.isoformat()
-                    ks["teyit"] = t
-                    print(f"Claude teyidi {il}: {'DOĞRU' if t['dogru'] else 'RED'} ({t.get('kapsam')}) {t.get('not', '')}")
+                if not ks.get("hava") or not t:  # hava botunun teyit etmediği il paylaşılmaz
+                    print(f"{il}: hava botunda teyit yok, paylaşılmaz")
+                    kesinler.remove(il)
+                    continue
                 if not t["dogru"]:
                     kesinler.remove(il)
                     continue
@@ -599,6 +607,7 @@ def main():
         elle_var = any(kapsam.get(il, {}).get("elle") for il in kesinler)  # elle düzeltme: bekleme yok
         if not elle_var and (sayi >= 3 or (sayi and len(yeni) < 3 and gecen < 1)):
             print(f"{gun_s}: {len(yeni)} yeni il, güncelleme bekliyor")
+            bekleyen = True
             continue
         gun = datetime.date.fromisoformat(gun_s)
         # tatil haberi: bir önceki gün (akşam) ya da en geç tatil gününün sabahı (10:00'a kadar) paylaşılır
@@ -606,14 +615,18 @@ def main():
             print(f"{gun_s}: tatil günü sabahı geçti, paylaşılmaz")
             continue
         if not nehaber_paylas(gun, yeni_liste, simdi, a.cikti, guncelleme=bool(sayi)):
+            bekleyen = True
             continue  # paylaşılamadı: durum değişmez, sonraki çalışmada yeniden denenir
         paylasim.append({"gun": gun_s, "iller": yeni_liste})
         d["paylasilan"] = tum
         d["son"] = simdi.isoformat()
         d["sayi"] = sayi + 1
         print(f"{gun_s}: {len(tum)} il ({len(yeni)} yeni) -> paylaşıldı")
+    if not a.demo and hk is not None:  # iş akışı kapısı (hava_okul.py): aynı kararlarla boşuna çalışılmaz
+        durum["_hava_imza"] = hava_okul.imza(hk)
+        durum["_bekleyen"] = bekleyen
     # 3 günden eski kayıtları sil
-    for k in [k for k in durum if k < (simdi.date() - datetime.timedelta(days=3)).isoformat()]:
+    for k in [k for k in durum if not k.startswith("_") and k < (simdi.date() - datetime.timedelta(days=3)).isoformat()]:
         del durum[k]
     if not a.demo and not DRY_RUN:
         json.dump(durum, open(DURUM, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

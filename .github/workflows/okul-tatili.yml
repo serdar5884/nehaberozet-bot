@@ -1,10 +1,10 @@
 name: Okul Tatili (kar tatili)
 
-# Kış aylarında (Kasım-Mart) her akşam 18:00-01:00 (TR) arası tarar; karar açıklandığı AKŞAM paylaşılır.
-# Asıl tetikleyici cron-job.org (15 dk'da bir), ama GitHub dakikası bitmesin diye her 4 tetiklemeden yalnızca 1'i
-# tarar: SAATTE BİR. Atlananlar makine açmaz, dakika harcamaz (aşağıdaki "if"; çalışma numarası 4'e bölününce kalan 2).
-# cron-job.org'daki aralık değişirse o "if" de değişmeli. GitHub'ın kendi zamanlayıcısı gecikebildiği için yalnızca yedek.
-# Kesinleşen ve Claude'un internette teyit ettiği iller NeHaberÖzet tasarımıyla hemen paylaşılır.
+# Okul tatili kararlarını Bugün hava nasıl botu bulur ve Claude ile (Haiku) bir kez teyit eder; sonucu kendi
+# deposundaki okul_durum.json'a yazar. Bu iş o teyitli sonucu okur, kendi taraması ve kendi Claude teyidi yoktur.
+# Tetikleyici cron-job.org (15 dk'da bir). Önce "kontrol" adımı (birkaç saniye, kütüphane kurmaz) hava botunda
+# yeni/değişen teyitli il ya da bekleyen paylaşım var mı bakar; yoksa geri kalan adımlar hiç çalışmaz.
+# Hava botunun teyit etmediği il burada da paylaşılmaz.
 on:
   schedule:
     - cron: "30 15-21 * 11,12,1,2,3 *"   # UTC 15:00-21:59 = TR 18:00-00:59
@@ -29,26 +29,10 @@ permissions:
 
 jobs:
   okul:
-    if: >-
-      github.event_name == 'schedule' ||
-      inputs.dry_run == '1' || inputs.zorla == '1' || inputs.demo == '1' ||
-      endsWith(github.run_number, '02') || endsWith(github.run_number, '06') || endsWith(github.run_number, '10') ||
-      endsWith(github.run_number, '14') || endsWith(github.run_number, '18') || endsWith(github.run_number, '22') ||
-      endsWith(github.run_number, '26') || endsWith(github.run_number, '30') || endsWith(github.run_number, '34') ||
-      endsWith(github.run_number, '38') || endsWith(github.run_number, '42') || endsWith(github.run_number, '46') ||
-      endsWith(github.run_number, '50') || endsWith(github.run_number, '54') || endsWith(github.run_number, '58') ||
-      endsWith(github.run_number, '62') || endsWith(github.run_number, '66') || endsWith(github.run_number, '70') ||
-      endsWith(github.run_number, '74') || endsWith(github.run_number, '78') || endsWith(github.run_number, '82') ||
-      endsWith(github.run_number, '86') || endsWith(github.run_number, '90') || endsWith(github.run_number, '94') ||
-      endsWith(github.run_number, '98')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -q -r requirements.txt
       - name: Okul tatili durumunu yükle
         uses: actions/cache/restore@v4
         with:
@@ -57,13 +41,26 @@ jobs:
             valilik_hesaplar.json
           key: okul-${{ github.run_id }}
           restore-keys: okul-
+      - name: Hava botunda yeni teyitli karar var mı
+        id: kontrol
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I hava_okul.py
+      - uses: actions/setup-python@v5
+        if: steps.kontrol.outputs.calistir == '1' || github.event.inputs.demo == '1' || github.event.inputs.dry_run == '1' || github.event.inputs.zorla == '1'
+        with:
+          python-version: "3.12"
+      - if: steps.kontrol.outputs.calistir == '1' || github.event.inputs.demo == '1' || github.event.inputs.dry_run == '1' || github.event.inputs.zorla == '1'
+        run: pip install -q -r requirements.txt
       - name: Müzikleri aç (depoda şifreli)
+        if: steps.kontrol.outputs.calistir == '1' || github.event.inputs.demo == '1' || github.event.inputs.dry_run == '1' || github.event.inputs.zorla == '1'
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: python ses_coz.py
-      - name: Tara, teyit et, paylaş
+      - name: Hava botunun teyit ettiği illeri paylaş
+        id: paylas
+        if: steps.kontrol.outputs.calistir == '1' || github.event.inputs.demo == '1' || github.event.inputs.dry_run == '1' || github.event.inputs.zorla == '1'
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
@@ -73,7 +70,7 @@ jobs:
           OKUL_ZORLA: ${{ github.event.inputs.zorla || '0' }}
         run: python -u okul_tatil.py ${{ github.event.inputs.demo == '1' && '--demo' || '' }}
       - name: Okul tatili durumunu kaydet
-        if: always()
+        if: always() && steps.paylas.outcome != 'skipped'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
