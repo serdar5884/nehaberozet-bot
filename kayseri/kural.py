@@ -10,18 +10,48 @@ AJANS = {"aa.com.tr": "AA", "iha.com.tr": "İHA", "dha.com.tr": "DHA", "ankahabe
 _asil_aciklama, _asil_gecmis = haber.aciklama, haber.gecmis_oku
 
 
+# MSN gibi aktarıcı sitelerden okunan ajans metni alan adından anlaşılmaz; site adından tanınır.
+AJANS_ADI = {"aa": "AA", "anadolu ajansi": "AA", "iha": "İHA", "ihlas haber ajansi": "İHA", "dha": "DHA", "demiroren haber ajansi": "DHA",
+             "anka": "ANKA", "anka haber ajansi": "ANKA"}
+# Ajans ya da resmi kurum metni okunmadıysa yazılabilecek ulusal siteler. Yalnız bu liste: yerel site adı hiçbir yolla yazılmaz.
+ULUSAL = {"ntv.com.tr": "NTV", "haberturk.com": "Habertürk", "cnnturk.com": "CNN Türk", "hurriyet.com.tr": "Hürriyet", "milliyet.com.tr": "Milliyet",
+          "sabah.com.tr": "Sabah", "sozcu.com.tr": "Sözcü", "cumhuriyet.com.tr": "Cumhuriyet", "trthaber.com": "TRT Haber", "yenisafak.com": "Yeni Şafak",
+          "milligazete.com.tr": "Milli Gazete", "posta.com.tr": "Posta", "turkiyegazetesi.com.tr": "Türkiye Gazetesi", "ahaber.com.tr": "A Haber",
+          "haberglobal.com.tr": "Haber Global", "t24.com.tr": "T24", "birgun.net": "BirGün", "karar.com": "Karar", "ensonhaber.com": "Ensonhaber",
+          "gazeteduvar.com.tr": "Gazete Duvar", "bbc.com": "BBC", "euronews.com": "Euronews", "ekonomim.com": "Ekonomim", "star.com.tr": "Star",
+          "takvim.com.tr": "Takvim", "yeniakit.com.tr": "Yeni Akit", "atv.com.tr": "atv", "mynet.com": "Mynet", "internethaber.com": "İnternet Haber"}
+
+
+def _alanda(alan, a):
+    return alan == a or alan.endswith("." + a)
+
+
+def _aktarilan(h):
+    """MSN'deki haberin asıl yayıncısı ("... on MSN"); MSN değilse boş."""
+    return kaynak.sade(h["site"].split(" on MSN")[0]).strip() if _alanda(h["alan"], "msn.com") else ""
+
+
 def kaynak_adi(h):
-    alan = h["alan"]
+    """Ajans ya da resmi kurum adı; değilse None."""
     for a, ad in AJANS.items():
-        if alan == a or alan.endswith("." + a):
+        if _alanda(h["alan"], a):
             return ad
-    return h["site"] if kaynak.RESMI.search(alan) else None
+    if kaynak.RESMI.search(h["alan"]):
+        return h["site"]
+    return AJANS_ADI.get(_aktarilan(h))
+
+
+def ulusal_adi(h):
+    """Listedeki ulusal sitenin adı; değilse None."""
+    msn = _aktarilan(h)
+    return next((ad for a, ad in ULUSAL.items() if _alanda(h["alan"], a) or msn == kaynak.sade(ad)), None)
 
 
 def aciklama(k, olay, etiket):
-    """Kaynak satırında yalnız metni kullanılan ajans ve resmi kurumlar yazar; hiçbiri yoksa satır yazılmaz."""
+    """Kaynak satırı: metni kullanılan ajans ve resmi kurumlar; yoksa okunan ulusal siteler; o da yoksa satır yazılmaz. Yerel site adı yazılmaz."""
     okunan = {m["site"] for m in olay["metinler"]}
-    adlar = sorted({kaynak_adi(h) for h in olay["haberler"] if h["site"] in okunan and kaynak_adi(h)})
+    H = [h for h in olay["haberler"] if h["site"] in okunan]
+    adlar = sorted(set(filter(None, map(kaynak_adi, H)))) or sorted(set(filter(None, map(ulusal_adi, H))))
     t = _asil_aciklama(k, {**olay, "siteler": adlar}, etiket)
     return t if adlar else t.replace("Kaynak: \n\n", "")
 
