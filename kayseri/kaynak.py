@@ -51,10 +51,6 @@ AKISLAR = [
 LISTELER = [
     ("İHA", "https://www.iha.com.tr/kayseri-haberleri", r'href="((?:https://www\.iha\.com\.tr)?/kayseri-haberleri/[a-z0-9-]+-\d+/?)"'),
     ("DHA", "https://www.dha.com.tr/kayseri-haber/", r'href="((?:https://www\.dha\.com\.tr)?/yerel-haberler/kayseri/[a-z0-9-]+-\d+/?)"'),
-    ("Milliyet", "https://www.milliyet.com.tr/yerel-haberler/kayseri/",
-     r'href="((?:https://www\.milliyet\.com\.tr)?/yerel-haberler/kayseri/[a-z0-9-]+-\d+/?)"'),
-    ("Hürriyet", "https://www.hurriyet.com.tr/yerel-haberler/kayseri/",
-     r'href="((?:https://www\.hurriyet\.com\.tr)?/yerel-haberler/kayseri/[a-z0-9-]+-\d+/?)"'),
 ]
 RESMI = re.compile(r"(^|\.)(gov\.tr|bel\.tr|edu\.tr)$")
 # Paylaşılmayacak konular: rutin listeler, tören/ziyaret, siyaset, reklam/ilan, intihar, cinsel suç, tek kişilik vefat ilanı
