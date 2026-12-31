@@ -1,7 +1,8 @@
 """Kayseri haberlerini toplar, eler ve kaç güvenilir kaynakta geçtiğine bakar. Yapay zekâ kullanmaz.
 
 Akış: haber akışları -> yalnız Kayseri + yalnız son saatler -> rutin/uygunsuz konuları ele -> aynı olayı birleştir
-      -> en az 2 ayrı sitede geçen ve biri resmi kaynak ya da ulusal ajans/gazete olan haberler "doğrulanmış" sayılır.
+      -> en az 2 ayrı sitede geçen haberler "doğrulanmış" sayılır (31 Ara 2026: resmi/ulusal şartı kaldırıldı, Serdar);
+         resmi kurum ya da ulusal ajans/gazetede de geçenler sıralamada önce gelir. Metin/Gemini denetimleri aynen sürer.
 """
 import concurrent.futures
 import datetime
@@ -34,6 +35,11 @@ AKISLAR = [
     ("Google", _google("Kayseri son dakika when:1d")),
     ("Google", _google("Kayseri (site:iha.com.tr OR site:dha.com.tr OR site:aa.com.tr OR site:trthaber.com) when:1d")),
     ("Google", _google("Kayseri Valiliği OR \"Kayseri Büyükşehir\" when:1d")),
+    # resmi siteler (valilik, belediyeler, emniyet) ve ulusal gazetelerin Kayseri haberleri: doğrulanan haber artsın
+    ("Google", _google("site:kayseri.gov.tr OR site:kayseri.bel.tr OR site:melikgazi.bel.tr OR site:kocasinan.bel.tr "
+                       "OR site:talas.bel.tr OR site:kayseri.pol.tr when:2d")),
+    ("Google", _google("Kayseri (site:sabah.com.tr OR site:hurriyet.com.tr OR site:milliyet.com.tr OR site:ntv.com.tr "
+                       "OR site:cnnturk.com OR site:haberturk.com OR site:sozcu.com.tr OR site:ahaber.com.tr) when:1d")),
     ("Bing", _bing("Kayseri")),
     ("Bing", _bing("Kayseri son dakika")),
     ("AA", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
@@ -45,6 +51,10 @@ AKISLAR = [
 LISTELER = [
     ("İHA", "https://www.iha.com.tr/kayseri-haberleri", r'href="((?:https://www\.iha\.com\.tr)?/kayseri-haberleri/[a-z0-9-]+-\d+/?)"'),
     ("DHA", "https://www.dha.com.tr/kayseri-haber/", r'href="((?:https://www\.dha\.com\.tr)?/yerel-haberler/kayseri/[a-z0-9-]+-\d+/?)"'),
+    ("Milliyet", "https://www.milliyet.com.tr/yerel-haberler/kayseri/",
+     r'href="((?:https://www\.milliyet\.com\.tr)?/yerel-haberler/kayseri/[a-z0-9-]+-\d+/?)"'),
+    ("Hürriyet", "https://www.hurriyet.com.tr/yerel-haberler/kayseri/",
+     r'href="((?:https://www\.hurriyet\.com\.tr)?/yerel-haberler/kayseri/[a-z0-9-]+-\d+/?)"'),
 ]
 RESMI = re.compile(r"(^|\.)(gov\.tr|bel\.tr|edu\.tr)$")
 # Paylaşılmayacak konular: rutin listeler, tören/ziyaret, siyaset, reklam/ilan, intihar, cinsel suç, tek kişilik vefat ilanı
@@ -172,9 +182,10 @@ def olaylar(haberler):
     for g in gruplar:
         siteler = {x["alan"] or x["site"]: x for x in g}
         turler = [x["tur"] for x in siteler.values()]
+        guclu = "resmi" in turler or "ulusal" in turler
         out.append({"haberler": g, "siteler": sorted({x["site"] for x in g}), "ilk": min(x["t"] for x in g), "son": max(x["t"] for x in g),
-                    "dogru": ("resmi" in turler or "ulusal" in turler) and len(siteler) >= 2, "n": len(siteler)})
-    return sorted(out, key=lambda o: (-o["dogru"], -o["n"], -o["son"].timestamp()))
+                    "dogru": len(siteler) >= 2, "guclu": guclu, "n": len(siteler)})
+    return sorted(out, key=lambda o: (-o["dogru"], -o["guclu"], -o["n"], -o["son"].timestamp()))
 
 
 def _sayfa(url):
@@ -241,7 +252,7 @@ def _liste(ad, sayfa, desen, en_cok=14):
         for url, (b, t, m) in zip(linkler, h.map(_sayfa, linkler)):
             if b and t:
                 out.append({"baslik": re.sub(r"\s+[|-]\s+(İHA|DHA|İhlas|Demirören|Kayseri Haberleri).*$", "", b), "ozet": m[:700], "site": ad,
-                            "alan": _alan(url), "link": url, "t": t, "tur": "ulusal", "metin": m})
+                            "alan": _alan(url), "link": url, "t": t, "tur": tur(ad, _alan(url)), "metin": m})
     return out
 
 
