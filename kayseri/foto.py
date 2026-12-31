@@ -9,7 +9,7 @@ import re
 import types
 
 import bot
-from kayseri import gemini, kaynak
+from kayseri import gemini, kart, kaynak
 
 EN_COK = 2
 _KUTSAL = re.compile(r"cami|mosque|turbe|tomb|medrese|kilise|church|kulliye|mezarl|cemeter")
@@ -20,6 +20,32 @@ Haberde adı geçen kişi: {ad}
 Wikidata kayıtları: {adaylar}
 Bu kayıtlardan hangisi haberdeki kişinin KENDİSİ? Meslek, ülke ve yaş haberle uyuşmalı; aynı adlı başka biri olabilir. Emin değilsen "yok" de.
 SADECE JSON: {{"id": "Q..." ya da "yok"}}"""
+
+
+# Mevsim denetimi: kış ve kar haberine yaz manzarası konmuştu (31 Ara, Tomarza yol kapanması).
+_KAR = re.compile(r"\bkar(lı|la|da|dan|ı|ın)?\b|kar yağ|\btipi\b|buzlan|\bbuz(lu)?\b|\bçığ\b")
+MEVSIM = """Bir haber videosuna arşiv fotoğrafı seçiliyor. Haber: {baslik}. Haberin ayı: {ay}. Fotoğrafa bak. SADECE JSON döndür:
+{{"kar": fotoğrafta açıkça kar ya da buz görünüyor mu (true/false),
+"manzara": fotoğraf açık arazi, doğa ya da köy manzarası mı (true/false),
+"yaz": mevsimin kış OLMADIĞI belli mi: yeşil yapraklı ağaçlar, yeşil ya da sararmış tarlalar, yazlık giysi (true/false)}}"""
+
+
+def _mevsim_uygun(dosya, k):
+    """Kar/buz haberinde fotoğrafta kar görünmeli; kış aylarında yaz manzarası kullanılmaz. Cevap alınamazsa fotoğraf kullanılmaz."""
+    metin = kaynak.kucuk(" ".join([k["baslik"], k["ozet"], k["ust"], k["vurgu"]]))
+    kar_haberi, kis = bool(_KAR.search(metin)), k["tarih"].month in (12, 1, 2)
+    if not (kar_haberi or kis):
+        return True
+    try:
+        v = gemini.sor([{"text": MEVSIM.format(baslik=k["baslik"], ay=kart.AYLAR[k["tarih"].month - 1])},
+                        {"inlineData": {"mimeType": "image/jpeg", "data": bot._kucuk_b64(dosya)}}], gemini.DENETLEYEN)
+        v = (v.get("olaylar") or [v])[0]
+        uygun = v.get("kar") is True if kar_haberi else not (v.get("yaz") is not False and v.get("manzara") is not False)
+    except Exception as e:
+        print(f"[foto] mevsim denetimi yapılamadı: {type(e).__name__} {str(e)[:100]}")
+        return False
+    print(f"[foto] mevsim: {'UYGUN' if uygun else 'ELENDİ'} (kar haberi {kar_haberi}, {v})")
+    return uygun
 
 
 def _gemini_cagri(client, icerik, max_tokens):
@@ -99,7 +125,7 @@ def bul(k, olay):
         print(f"[foto] arama tamamlanamadı: {type(e).__name__} {str(e)[:120]}")
     out = []
     for a in gecen:
-        if a["pageid"] not in gorulen and os.path.exists(a["dosya"]):
+        if a["pageid"] not in gorulen and os.path.exists(a["dosya"]) and (a.get("tur") == "kisi" or _mevsim_uygun(a["dosya"], k)):
             gorulen.add(a["pageid"])
             out.append({"dosya": a["dosya"], "ad": a.get("ad", ""), "yazi": f"{a.get('ad', '')} {a.get('aciklama', '')} {a.get('metin', '')}", **a["kaynak"]})
     if not _KUTSAL.search(ham):                                  # ilçe araması cami/türbe getirebiliyor: haberle ilgisi yoksa suç, kaza haberine konmaz

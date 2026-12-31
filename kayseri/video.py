@@ -33,7 +33,7 @@ def uret(k, out, etiket="SON DAKİKA"):
 
     def ekle(img, sn):
         p = os.path.join(klasor, f"{len(kareler):04d}.jpg")
-        img.save(p, "JPEG", quality=93)
+        img.save(p, "JPEG", quality=95, subsampling=0)
         kareler.append((p, sn))
 
     def gecis(a, b, adim=5):
@@ -76,8 +76,8 @@ def uret(k, out, etiket="SON DAKİKA"):
               f"[3:a]aformat=channel_layouts=stereo,volume=1.6,adelay={t2}|{t2}[a2];[m][a1][a2]amix=inputs=3:normalize=0:duration=first,{filtre}[a]")
     else:
         fc = f"[1:a]{filtre}[a]"
-    cmd += ["-filter_complex", fc, "-map", "0:v:0", "-map", "[a]", "-t", f"{toplam:.2f}", "-vf", "scale=in_range=pc:out_range=tv", "-r", "30", "-color_range", "tv", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-            "-maxrate", "5M", "-bufsize", "10M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", out]
+    cmd += ["-filter_complex", fc, "-map", "0:v:0", "-map", "[a]", "-t", f"{toplam:.2f}", "-vf", "scale=in_range=pc:out_range=tv", "-r", "30", "-color_range", "tv", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-profile:v", "high",
+            "-maxrate", "12M", "-bufsize", "24M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", out]
     # kareler tek tek borudan verilir (ffmpeg'in "concat" listesi hareketsiz son sahneyi kesiyordu)
     p, t, yazilan = subprocess.Popen(cmd, stdin=subprocess.PIPE), 0.0, 0
     for yol, sn in kareler:
