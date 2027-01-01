@@ -6,6 +6,9 @@ from datetime import datetime, timedelta, timezone
 from PIL import Image, ImageChops, ImageDraw
 
 from flas import kart
+from flas import yeni
+
+YENI = os.getenv("FLAS_YENI", "1") == "1"     # 0: eski son dakika tasarımı (açılış lambası + kart)
 
 FPS = 30
 W, H = kart.W, kart.H
@@ -34,7 +37,13 @@ def kartlar(liste, on_ek):
                 k["_foto"] = None
         img = kart.haber(k, i + 1, len(liste), foto)
         k["kapak"], dilim = f"{on_ek}{i}.jpg", f"{on_ek}{i}_45.jpg"
-        img.save(k["kapak"], "JPEG", quality=93)
+        kapak = img
+        if YENI:
+            try:
+                kapak = yeni.Sahne(k, i + 1, len(liste), 1).son()
+            except Exception as e:
+                print(f"[flas] yeni kapak çizilemedi: {e}")
+        kapak.save(k["kapak"], "JPEG", quality=93)
         kart.dilim(img).save(dilim, "JPEG", quality=93)
         slaytlar.append(dilim)
     return slaytlar
@@ -96,17 +105,23 @@ def _gecis(a, b, o):
     return img
 
 
-def uret(bot, liste, out, kanca=""):
+def uret(bot, liste, out, kanca="", soru=""):
     """bot: seslendirme ve ffmpeg yardımcıları (bot.py modülü). liste: bot.flas_kartlari() çıktısı. Dönüş: mp4 yolu."""
     adet = len(liste)
     # açılış "SON DAKİKA!" yalnız ilk haber gerçekten son dakikaysa; değilse aynı tasarımda "FLAŞ HABER!"
     son = bool(liste[0].get("sondakika"))
     etiket, ses0 = ("SON DAKİKA!", "Son dakika!") if son else ("FLAŞ HABER!", "Flaş haberler!")
+    soru = yeni.soru_temiz(soru) if YENI else ""
+    if YENI:
+        soru = soru or "Bugün ne oldu?"
+        ses0 = soru
     sesler = bot.seslendir([ses0] + [k["baslik"] for k in liste] + [SON_SES])
     sure = [bot.okuma_suresi(k["baslik"], 3.2, 5.0) for k in liste]
     if sesler:
         sure = [max(s, d + .75) for s, (_, d) in zip(sure, sesler[1:-1])]
     ac = max(1.5, sesler[0][1] + .35) if sesler else 1.5
+    if YENI:                                  # soru + fotoğrafın açılışı + cevap kutusu görünsün
+        ac = max(3.2, ac + 1.6)
     kap = sesler[-1][1] + .9 if sesler else 3.5
     sureler = [round(s * FPS) for s in [ac] + sure + [kap]]
     toplam = sum(sureler) / FPS
@@ -127,12 +142,16 @@ def uret(bot, liste, out, kanca=""):
             "-crf", "21", "-maxrate", "4M", "-bufsize", "8M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
             "-movflags", "+faststart", out]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    isikli = [kart.acilis(etiket, kanca, _bugun(), adet, q) for q in (1.0, .72, .42, .15, .42, .72)]
+    isikli = [] if YENI else [kart.acilis(etiket, kanca, _bugun(), adet, q) for q in (1.0, .72, .42, .15, .42, .72)]
     onceki = None
     try:
         for s, n in enumerate(sureler):
-            if s == 0:
+            if s == 0 and YENI:
+                sahne = yeni.Acilis(soru, kanca or liste[0]["baslik"], liste[0], n)
+            elif s == 0:
                 sahne = lambda i: isikli[(i // 3) % 6]                       # tepe lambası yanıp söner
+            elif s <= adet and YENI:
+                sahne = yeni.Sahne(liste[s - 1], s, adet, n)
             elif s <= adet:
                 sahne = _Haber(liste[s - 1], s, adet, n)
             else:
