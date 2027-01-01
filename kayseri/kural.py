@@ -74,6 +74,8 @@ TARIH = ("TARİH: \"tarih\" olayın gerçekleştiği gündür, haberin yayınlan
 haber.SEC = haber.SEC.replace("SADECE JSON:", TARIH + "\nSADECE JSON:")
 haber.DENET = haber.DENET.replace("SADECE JSON döndür:", "olay_tarihi bu kurala uymuyorsa \"desteksiz\" listesine yaz. " + TARIH + "\nSADECE JSON döndür:")
 
+from kayseri import yedek  # noqa: E402,F401  (Gemini yazamazsa Groq yazar)
+
 if __name__ == "__main__":
     haber.gecmis_oku = gecmis_oku
     haber.main()
