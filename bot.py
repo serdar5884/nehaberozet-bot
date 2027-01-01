@@ -2031,7 +2031,7 @@ REEL_SORU = []     # yeni tasarımda kancadan önce sorulan soru
 REEL_DETAY = "Detaylar açıklamada"          # her kartın altındaki çağrı
 REEL_SON = ("HABERLERİN DETAYLARI", "AÇIKLAMADA")
 REEL_SON_SES = "Haberlerin detayları açıklamada. Gündemi kaçırmamak için Ne Haber Özet'i takip edin."
-HAVA_ORTAK = os.getenv("HAVA_ORTAK", "")     # hava haberi Reels'inde ortak davet edilecek hesap, ör. "bugun.hava.nasil" ("" = kapalı, onay bekliyor)
+HAVA_ORTAK = os.getenv("HAVA_ORTAK", "bugun.hava.nasil")     # hava haberi Reels'inde ortak davet edilen hesap ("" = kapalı)
 HAVA_KONU = {"kar", "yagmur", "firtina"}
 
 
