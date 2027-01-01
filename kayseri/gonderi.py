@@ -49,7 +49,7 @@ def main():
         return print("[gönderi] bugünkü fotoğraf sınırı doldu")
     haber.SEC += "\nÖNCELİK: elektrik/su kesintisi, yol kapanması, ulaşım değişikliği, kar/buz uyarısı ve resmi duyurular."
     try:
-        k, olay = haber.sec(simdi, 13 if simdi.hour < 12 else 7, gecmis)
+        k, olay = haber.sec(simdi, 17 if simdi.hour < 12 else 7, gecmis)
     except gemini.SinirDoldu as e:
         return print(f"[gönderi] Gemini şu an yanıt vermiyor ({e}); bu turda paylaşım yok")
     if not k:

@@ -215,9 +215,16 @@ def _sayfa(url):
 EN_ESKI_SAAT = 18      # olay ilk kez bundan önce haber olduysa güncel sayılmaz (ertesi gün devam haberi gelse bile)
 
 
+SABAH_ESKI_SAAT = 24      # sabah turu (12'den önce) önceki akşamın haberlerini de alır (Serdar, 1 Oca 2027)
+
+
+def eski_saat(simdi):
+    return SABAH_ESKI_SAAT if simdi.hour < 12 else EN_ESKI_SAAT
+
+
 def eskileri_ele(O, simdi):
-    """İlk haberi EN_ESKI_SAAT'ten eski olan olayları çıkarır; hangilerinin elendiği kayda yazılır."""
-    sinir = simdi - datetime.timedelta(hours=EN_ESKI_SAAT)
+    """İlk haberi eski_saat'ten eski olan olayları çıkarır; hangilerinin elendiği kayda yazılır."""
+    sinir = simdi - datetime.timedelta(hours=eski_saat(simdi))
     for o in (o for o in O if o["ilk"] < sinir):
         print(f"[güncellik] eski, elendi (ilk haber {o['ilk']:%d.%m %H:%M}): {o['haberler'][-1]['baslik']}")
     return [o for o in O if o["ilk"] >= sinir]
@@ -225,7 +232,7 @@ def eskileri_ele(O, simdi):
 
 def guncel_olaylar(saat, simdi):
     """Son `saat` saatte haberi çıkan, doğrulanmış ve güncel olaylar. İlk haberin zamanını bulmak için daha geriye de bakılır."""
-    O = olaylar(topla(max(saat, EN_ESKI_SAAT + 18), simdi))
+    O = olaylar(topla(max(saat, eski_saat(simdi) + 18), simdi))
     yeni = simdi - datetime.timedelta(hours=saat)
     return eskileri_ele([o for o in O if o["dogru"] and o["son"] >= yeni], simdi)
 
