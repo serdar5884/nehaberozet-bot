@@ -32,7 +32,7 @@ def _pop(t):
 def _karart():
     g = Image.new("L", (1, H))
     for y in range(H):
-        a = 70 if y < 420 else 70 * max(0, 1 - (y - 420) / 300) if y < 720 else 0
+        a = 150 if y < 380 else 150 * max(0, 1 - (y - 380) / 340) if y < 720 else 0      # üst bant okunur kalsın
         if y > 760:
             a = max(a, 250 * min(1, ((y - 760) / 620)) ** 1.15)
         g.putpixel((0, y), int(a))
