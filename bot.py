@@ -2031,6 +2031,23 @@ REEL_SORU = []     # yeni tasarımda kancadan önce sorulan soru
 REEL_DETAY = "Detaylar açıklamada"          # her kartın altındaki çağrı
 REEL_SON = ("HABERLERİN DETAYLARI", "AÇIKLAMADA")
 REEL_SON_SES = "Haberlerin detayları açıklamada. Gündemi kaçırmamak için Ne Haber Özet'i takip edin."
+HAVA_ORTAK = os.getenv("HAVA_ORTAK", "bugun.hava.nasil")     # hava haberi Reels'inde ortak davet edilen hesap ("" = kapalı)
+HAVA_KONU = {"kar", "yagmur", "firtina"}
+
+
+def hava_ortagi():
+    """Reels'in ilk haberi hava olayıysa (kar, yağış, sel, fırtına, buzlanma) hava sayfasını ortak davet et.
+    Okul tatili ayrı paylaşımdır; hava sayfası onu zaten kendisi paylaştığı için burada ortak yapılmaz."""
+    if not HAVA_ORTAK or MODE != "flash" or not FLAS:
+        return None
+    k = FLAS[0]
+    b = _fold(k.get("baslik", ""))
+    hava = flas_video.kart.konu_simge(k) in HAVA_KONU or re.search(r"meteoroloji|kodlu uyari|\bayaz|\bdon\b|\bsis\b|sicaklik|firtina|\bsel\b|kar yagis", b)
+    if hava and not re.search(r"okul|tatil", b):
+        return [HAVA_ORTAK]
+    return None
+
+
 REELS_MAIN = os.getenv("REELS_MAIN", "flash,daily,haftalik").split(",")   # bu modlarda ana gönderi Reels olur (karusel yalnız Reels paylaşılamazsa)
 
 
@@ -2064,12 +2081,19 @@ def instagram_post(ig):
             print(f"[insta] ⚠️ Reels videosu hazırlanamadı: {e}")
     if DRY_RUN:
         sp = _story_kare(cards, top, flas) if cards else None
-        print(f"[insta] DRY_RUN: Story {sp} | Reels {reel} | karusel {len(slides)} slayt")
+        print(f"[insta] DRY_RUN: Story {sp} | Reels {reel} | karusel {len(slides)} slayt | ortak: {hava_ortagi() or 'yok'}")
         return True
     posted = reel_ok = False
     if reel and MODE in REELS_MAIN:          # flaş: Reels ana gönderi
         try:
-            insta.publish_reel(reel, cap, FLAS[0]["kapak"] if flas else cards[0])
+            ortak = hava_ortagi()
+            try:
+                insta.publish_reel(reel, cap, FLAS[0]["kapak"] if flas else cards[0], ortak)
+            except Exception as e:
+                if not ortak:
+                    raise
+                print(f"[insta] ⚠️ ortak davetli Reels olmadı ({str(e)[:150]}), ortaksız deneniyor")
+                insta.publish_reel(reel, cap, FLAS[0]["kapak"] if flas else cards[0])
             posted = reel_ok = True
         except Exception as e:
             print(f"[insta] ⚠️ Reels paylaşılamadı, karusel paylaşılacak: {e}")
