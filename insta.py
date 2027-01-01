@@ -13,6 +13,7 @@ Gerekli GitHub Secrets:
 """
 import atexit
 import base64
+import json
 import os
 import re
 import time
@@ -245,9 +246,11 @@ def upload_video(path):
 RUPLOAD = "https://rupload.facebook.com/ig-api-upload/" + _VER
 
 
-def _reel_direct(uid, video_path, caption, cover_path=None):
+def _reel_direct(uid, video_path, caption, cover_path=None, ortak=None):
     """Kabul Kapısı'ndaki yöntem: video doğrudan Instagram'ın sunucusuna yüklenir (aracı site yok)."""
     data = {"media_type": "REELS", "upload_type": "resumable", "caption": caption, "share_to_feed": "true"}
+    if ortak:                                   # ortak gönderi daveti (karşı hesap uygulamadan kabul eder)
+        data["collaborators"] = json.dumps(list(ortak))
     if cover_path:
         try:
             data["cover_url"] = upload_public(cover_path)
@@ -270,18 +273,20 @@ def _reel_direct(uid, video_path, caption, cover_path=None):
     return mid
 
 
-def publish_reel(video_path, caption, cover_path=None):
+def publish_reel(video_path, caption, cover_path=None, ortak=None):
     """Reels: yeni kişilere ulaşmanın ana yolu. Akışta da görünür (share_to_feed).
     Önce doğrudan yükleme; olmazsa geçici dosya sitesi üzerinden."""
     uid = _user_id()
     try:
-        return _reel_direct(uid, video_path, caption, cover_path)
+        return _reel_direct(uid, video_path, caption, cover_path, ortak)
     except Exception as e:
         print(f"[insta] doğrudan yükleme olmadı ({_gizle(e)[:150]}), geçici site deneniyor")
     url = upload_video(video_path)
     print(f"[insta] video yüklendi: {_gizle(url)}")
-    return _publish(uid, {"media_type": "REELS", "video_url": url, "caption": caption,
-                          "share_to_feed": "true"}, "Reels", tries=60, delay=5)
+    veri = {"media_type": "REELS", "video_url": url, "caption": caption, "share_to_feed": "true"}
+    if ortak:
+        veri["collaborators"] = json.dumps(list(ortak))
+    return _publish(uid, veri, "Reels", tries=60, delay=5)
 
 
 def publish_story(image_path):
