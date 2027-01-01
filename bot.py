@@ -605,10 +605,13 @@ Ayrıca Instagram için:
   geldi", "Asgari ücret belli oldu", "Okullar tatil").
   Örnekleri KOPYALAMA: kanca bu gönderideki haberlerden birini anlatmalı.
   Tık tuzağı ve abartı yok, haberde olmayan bilgi yok. Ölüm/afet haberlerinde sakin dil kullan.
+- "kanca_soru": Reels'in açılışında kancadan ÖNCE sorulan, cevabı kanca olan 2-5 kelimelik merak sorusu
+  (ör. kanca "Benzine zam geldi" ise "Benzine ne oldu?", kanca "Okullar tatil" ise "Yarın okul var mı?").
+  Cevabı verir gibi yazma, yalan vaat ve abartı yok, en çok 35 harf, soru işaretiyle bitsin.
 - "arama": SADECE bu gönderide geçen haberlerle ilgili, insanların Instagram'da arayacağı 3-5 Türkçe arama ifadesi (ör. "son dakika haberleri",
   "asgari ücret 2027", "Galatasaray maç sonucu"). Hashtag değil, # koyma.
 SADECE JSON döndür:
-{{"soru": "...", "kanca": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "gercek": [], "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": "", "vurgu": "...", "saat": "...", "sondakika": false}}, ...], "etiketler": ["#...", "#..."]}}
+{{"soru": "...", "kanca": "...", "kanca_soru": "...", "arama": ["...", "..."], "maddeler": ["madde 1", ...], "kartlar": [{{"kategori": "...", "baslik": "...", "gorsel": "...", "gorsel_ana": "...", "gorsel_yedek": "...", "yer": "", "yer_yeterli": false, "gercek": [], "takim": "", "etki": "", "turkiye": true, "ciddi": false, "kisi": "", "vurgu": "...", "saat": "...", "sondakika": false}}, ...], "etiketler": ["#...", "#..."]}}
 
 Haberler:
 {json.dumps(news, ensure_ascii=False)}"""
@@ -2024,10 +2027,11 @@ def make_reel(cards, out, top_text, texts=None, fade=0.5):
 
 REEL_TEXTS = []    # Reels'te her kartın okuma süresi için manşetler
 REEL_HOOK = []     # Reels'in ilk karesindeki büyük kanca metni
+REEL_SORU = []     # yeni tasarımda kancadan önce sorulan soru
 REEL_DETAY = "Detaylar açıklamada"          # her kartın altındaki çağrı
 REEL_SON = ("HABERLERİN DETAYLARI", "AÇIKLAMADA")
 REEL_SON_SES = "Haberlerin detayları açıklamada. Gündemi kaçırmamak için Ne Haber Özet'i takip edin."
-REELS_MAIN = os.getenv("REELS_MAIN", "flash").split(",")   # bu modlarda ana gönderi Reels olur
+REELS_MAIN = os.getenv("REELS_MAIN", "flash,daily,haftalik").split(",")   # bu modlarda ana gönderi Reels olur (karusel yalnız Reels paylaşılamazsa)
 
 
 def _story_kare(cards, top, flas):
@@ -2049,7 +2053,8 @@ def instagram_post(ig):
         try:
             if flas:
                 try:
-                    reel = flas_video.uret(sys.modules[__name__], FLAS, os.path.join(HERE, "_reel.mp4"), REEL_HOOK[0] if REEL_HOOK else "")
+                    reel = flas_video.uret(sys.modules[__name__], FLAS, os.path.join(HERE, "_reel.mp4"), REEL_HOOK[0] if REEL_HOOK else "",
+                                           REEL_SORU[0] if REEL_SORU else "")
                 except Exception as e:
                     print(f"[flas] ⚠️ yeni video hazırlanamadı, eski düzenle deneniyor: {e}")
             if not reel:
@@ -2154,7 +2159,10 @@ def instagram_flash(res, tags):
     REEL_HOOK[:] = [k] if 2 <= len(k) <= 40 else []
     cards = res.get("kartlar") or ([res["manset"]] if res.get("manset") else [])
     cards = siyaset_sona(cards)
-    cards, REEL_HOOK[:] = kanca_uydur(cards, REEL_HOOK[0] if REEL_HOOK else "")
+    hook0 = REEL_HOOK[0] if REEL_HOOK else ""
+    cards, REEL_HOOK[:] = kanca_uydur(cards, hook0)
+    # soru yalnız kanca Claude'un yazdığı haliyle kaldıysa (kanca ilk başlığa döndüyse soru o habere uymayabilir)
+    REEL_SORU[:] = [str(res.get("kanca_soru") or "")] if REEL_HOOK and REEL_HOOK[0] == hook0 else []
     slides, FLAS[:] = [], []
     if FLAS_TASARIM and flas_video and cards:
         try:
