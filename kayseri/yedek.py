@@ -4,6 +4,7 @@ Groq ücretsiz planında dakikada 8 bin jeton var: yazara en çok 5 olay, olay b
 Groq yazdıysa: ilk denetim ikinci bir modelde (qwen), son denetim haber.py'deki gibi; kart cümleleri kodla da denetlenir.
 """
 import json
+import re
 
 from kayseri import gemini, groq, haber
 
@@ -51,7 +52,8 @@ def kod_denetimi(k, olay, simdi):
     if DURUM["groq_yazdi"]:
         for m in k.get("maddeler") or []:
             cumle = " ".join(str(m.get(a) or "") for a in ("ust", "vurgu", "alt")).split()
-            if len(cumle) < 4:
+            yarim = cumle and re.search(r"(ma|me)(sı|si|ları|leri)$", cumle[-1])      # "... kullanmamaları": fiil eksik
+            if len(cumle) < 4 or yarim:
                 s.append(f"kart cümlesi kopuk: \"{' '.join(cumle)}\" — fiili olan, en az 4 sözcüklük tam cümle yaz")
     return s
 
