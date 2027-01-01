@@ -84,6 +84,14 @@ jobs:
         with:
           path: hafta.json
           key: hafta-${{ github.run_id }}
+      - name: Deneme çıktısını dala yaz (yalnız deneme dalı)
+        if: always() && inputs.dry_run == '1'
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/c && cp _reel.mp4 _story.jpg _flas*.jpg /tmp/c/ 2>/dev/null || true
+          cd /tmp/c && git init -q && git checkout -q -b yeni-tasarim-cikti && git add -A
+          git -c user.name=bot -c user.email=bot@example.com commit -qm cikti
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" yeni-tasarim-cikti
       - name: Deneme çıktılarını sakla (dry_run=1)
         if: always() && inputs.dry_run == '1'
         continue-on-error: true
