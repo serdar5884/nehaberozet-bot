@@ -2031,8 +2031,17 @@ REEL_SORU = []     # yeni tasarımda kancadan önce sorulan soru
 REEL_DETAY = "Detaylar açıklamada"          # her kartın altındaki çağrı
 REEL_SON = ("HABERLERİN DETAYLARI", "AÇIKLAMADA")
 REEL_SON_SES = "Haberlerin detayları açıklamada. Gündemi kaçırmamak için Ne Haber Özet'i takip edin."
-HAVA_ORTAK = os.getenv("HAVA_ORTAK", "bugun.hava.nasil")     # hava haberi Reels'inde ortak davet edilen hesap ("" = kapalı)
+HAVA_ORTAK = os.getenv("HAVA_ORTAK", "")     # hava haberi Reels'inde ortak davet edilecek hesap, ör. "bugun.hava.nasil" ("" = kapalı, onay bekliyor)
 HAVA_KONU = {"kar", "yagmur", "firtina"}
+
+
+KAYSERI_ORTAK = os.getenv("KAYSERI_ORTAK", "kayseri.guncelhaber38")   # tüm Reels'e ortak davet ("" = kapalı)
+
+
+def ortaklar():
+    """Ana Reels'e davet edilecek ortak hesaplar (Instagram en çok 3 kabul eder). Karusel ve hikâyeye davet gitmez."""
+    liste = ([KAYSERI_ORTAK] if KAYSERI_ORTAK else []) + (hava_ortagi() or [])
+    return list(dict.fromkeys(liste))[:3] or None
 
 
 def hava_ortagi():
@@ -2081,12 +2090,12 @@ def instagram_post(ig):
             print(f"[insta] ⚠️ Reels videosu hazırlanamadı: {e}")
     if DRY_RUN:
         sp = _story_kare(cards, top, flas) if cards else None
-        print(f"[insta] DRY_RUN: Story {sp} | Reels {reel} | karusel {len(slides)} slayt | ortak: {hava_ortagi() or 'yok'}")
+        print(f"[insta] DRY_RUN: Story {sp} | Reels {reel} | karusel {len(slides)} slayt | ortak: {ortaklar() or 'yok'}")
         return True
     posted = reel_ok = False
     if reel and MODE in REELS_MAIN:          # flaş: Reels ana gönderi
         try:
-            ortak = hava_ortagi()
+            ortak = ortaklar()
             try:
                 insta.publish_reel(reel, cap, FLAS[0]["kapak"] if flas else cards[0], ortak)
             except Exception as e:
