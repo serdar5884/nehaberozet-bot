@@ -19,10 +19,11 @@ def kisalt(istek):
     """Yazım isteğini Groq'un dakikalık sınırına sığdırır (olay numaraları değişmez)."""
     bas, ayrac, olaylar = istek.partition("\nOLAYLAR:\n")
     if ayrac:                                                    # ilk seçme/yazma isteği
-        L = json.loads(olaylar)[:5]
+        L, son = json.JSONDecoder().raw_decode(olaylar)        # listeden sonra ek kurallar gelebilir (kural.py)
+        L = L[:5]
         for o in L:
             o["metinler"] = [{**m, "metin": m["metin"][:800]} for m in o["metinler"][:2]]
-        return bas.replace("SADECE JSON:", EK + "\nSADECE JSON:") + ayrac + json.dumps(L, ensure_ascii=False)
+        return bas.replace("SADECE JSON:", EK + "\nSADECE JSON:") + ayrac + json.dumps(L, ensure_ascii=False) + olaylar[son:]
     return istek[:9000] + "\n" + EK                              # düzeltme isteği
 
 
