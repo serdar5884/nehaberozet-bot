@@ -88,11 +88,11 @@ KAYNAKLAR: {kaynaklar}"""
 
 
 def gecmis_oku():
-    try:                                                     # önbellek boşsa sistem açılmadan paylaşılanlar bilinsin (4 günde kendiliğinden düşer)
+    try:                                                     # önbellek boşsa sistem açılmadan paylaşılanlar bilinsin (10 günde kendiliğinden düşer)
         d = json.load(open(GECMIS if os.path.exists(GECMIS) else os.path.join(os.path.dirname(__file__), "ilk_gecmis.json"), encoding="utf-8"))
     except Exception:
         return []
-    sinir = (datetime.datetime.now(TR) - datetime.timedelta(days=4)).isoformat()
+    sinir = (datetime.datetime.now(TR) - datetime.timedelta(days=10)).isoformat()
     return [x for x in d if x["t"] > sinir]
 
 
