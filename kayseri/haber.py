@@ -214,7 +214,13 @@ def _denetle(k, olay, simdi, gecmis, modeller):
     return s + ([f"öneri: {d['oneri']}"] if s and d.get("oneri") else [])
 
 
-def sec(simdi, saat, gecmis):
+# Sabah turunda büyük olay yoksa sayfa boş kalmasın (1 Oca: 9 doğrulanmış olayın hiçbiri seçilmedi). Yalnız eşik gevşer, denetimler aynı.
+GEVSEK_PUAN = 4
+GEVSEK = ("SABAH KURALI: büyük bir olay yoksa boş liste döndürme; güncel ve zararsız bir gündelik Kayseri haberi seç (hava, yol, ulaşım, kesinti, "
+          "belediye ya da valilik hizmeti ve duyurusu, kurs, etkinlik, spor). Tören, ziyaret, siyaset, reklam, suç ve ölüm haberi yine seçme.")
+
+
+def sec(simdi, saat, gecmis, yedek=False):
     """Paylaşılacak haberi seçer: (kart sözlüğü, olay) ya da (None, None)."""
     O = kaynak.guncel_olaylar(saat, simdi)
     O = [o for o in O if not any(kaynak.benzer(h["baslik"], g["baslik"]) >= .5 or h["baslik"] in g["kaynak_basliklar"] for h in o["haberler"] for g in gecmis)]
@@ -223,25 +229,29 @@ def sec(simdi, saat, gecmis):
     if not O:
         return None, None
     liste = [{"no": i, "kaynak_sayisi": o["n"], "siteler": o["siteler"], "ilk": o["ilk"].strftime("%d.%m %H:%M"), "metinler": o["metinler"]} for i, o in enumerate(O)]
-    cevap = gemini.sor(SEC.format(simdi=simdi.strftime("%d.%m.%Y %H:%M"), simgeler=", ".join(x for x in kart.SIMGE if x != "asagi"),
-                                  gecmis=json.dumps([g["baslik"] for g in gecmis], ensure_ascii=False), olaylar=json.dumps(liste, ensure_ascii=False)), gemini.YAZAN)
-    for k in sorted(cevap.get("olaylar", []), key=lambda x: -float(x.get("puan") or 0)):
-        no = k.get("no")
-        if not isinstance(no, int) or not 0 <= no < len(O) or float(k.get("puan") or 0) < EN_AZ_PUAN:
-            continue
-        olay = O[no]
-        for tur in (1, 2, 3):
-            sorun = kod_denetimi(k, olay, simdi)
-            for sira in (gemini.HIZLI, gemini.GUCLU):       # onaysız yayın: iki denetim; ikincisi güçlü model, o cevap vermezse paylaşım yok
-                sorun = sorun or _denetle(k, olay, simdi, gecmis, sira)
-            print(f"[kayseri] {'✅' if not sorun else '❌'} {k.get('baslik')} (puan {k.get('puan')}, deneme {tur})", *sorun, "kart: " + " | ".join(_duz(k)[:-3]), sep="\n    ")
-            if not sorun:
-                return k, olay
-            if tur < 3:                                    # sorunları yazana bildir, düzeltsin (en çok iki kez)
-                k["tarih"] = str(k.get("tarih"))
-                y = gemini.sor(DUZELT.format(sorunlar=json.dumps(sorun, ensure_ascii=False), gonderi=json.dumps(k, ensure_ascii=False),
-                                             kaynaklar=json.dumps(olay["metinler"], ensure_ascii=False)), gemini.YAZAN)
-                k = {**k, **(y.get("olaylar") or [y])[0]}
+    for gevsek in ((False, True) if yedek else (False,)):
+        istem, esik = (SEC.replace("SADECE JSON:", GEVSEK + "\nSADECE JSON:"), GEVSEK_PUAN) if gevsek else (SEC, EN_AZ_PUAN)
+        if gevsek:
+            print("[kayseri] büyük haber yok, sabah için gündelik haber aranıyor")
+        cevap = gemini.sor(istem.format(simdi=simdi.strftime("%d.%m.%Y %H:%M"), simgeler=", ".join(x for x in kart.SIMGE if x != "asagi"),
+                                      gecmis=json.dumps([g["baslik"] for g in gecmis], ensure_ascii=False), olaylar=json.dumps(liste, ensure_ascii=False)), gemini.YAZAN)
+        for k in sorted(cevap.get("olaylar", []), key=lambda x: -float(x.get("puan") or 0)):
+            no = k.get("no")
+            if not isinstance(no, int) or not 0 <= no < len(O) or float(k.get("puan") or 0) < esik:
+                continue
+            olay = O[no]
+            for tur in (1, 2, 3):
+                sorun = kod_denetimi(k, olay, simdi)
+                for sira in (gemini.HIZLI, gemini.GUCLU):       # onaysız yayın: iki denetim; ikincisi güçlü model, o cevap vermezse paylaşım yok
+                    sorun = sorun or _denetle(k, olay, simdi, gecmis, sira)
+                print(f"[kayseri] {'✅' if not sorun else '❌'} {k.get('baslik')} (puan {k.get('puan')}, deneme {tur})", *sorun, "kart: " + " | ".join(_duz(k)[:-3]), sep="\n    ")
+                if not sorun:
+                    return k, olay
+                if tur < 3:                                    # sorunları yazana bildir, düzeltsin (en çok iki kez)
+                    k["tarih"] = str(k.get("tarih"))
+                    y = gemini.sor(DUZELT.format(sorunlar=json.dumps(sorun, ensure_ascii=False), gonderi=json.dumps(k, ensure_ascii=False),
+                                                 kaynaklar=json.dumps(olay["metinler"], ensure_ascii=False)), gemini.YAZAN)
+                    k = {**k, **(y.get("olaylar") or [y])[0]}
     return None, None
 
 
@@ -263,7 +273,8 @@ def main():
     if len(bugun) >= GUNLUK_SINIR:
         return print(f"[kayseri] bugünkü sınır doldu ({GUNLUK_SINIR})")
     try:
-        k, olay = sec(simdi, int(os.getenv("KAYSERI_SAAT") or (13 if simdi.hour < 12 else 7)), gecmis)      # sabah geceyi de kapsar
+        k, olay = sec(simdi, int(os.getenv("KAYSERI_SAAT") or (13 if simdi.hour < 12 else 7)), gecmis,      # sabah geceyi de kapsar
+                       yedek=simdi.hour < 12 and not bugun)
     except gemini.SinirDoldu as e:
         return print(f"[kayseri] Gemini cevap vermedi, bu tarama atlandı: {e}")
     finally:
