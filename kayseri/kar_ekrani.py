@@ -48,7 +48,7 @@ def _olay(k, yer):
 
 
 _AGIR = re.compile(r"\b(?:kaza(?!n)|yaral|öld|ölü(?!m)|ölen|ölüm|vefat|hayatını|yangın|cinayet|bıçak|silah|kavga|gözalt|tutukl|şüpheli|operasyon|uyuşturucu|"
-                   r"hırsız|polis\b|polisler|jandarma|cenaze|şehit|deprem|intihar|taciz|istismar|dolandır|kayıp|boğul|zehirlen|mahkeme|dava)")
+                   r"çarp(?!ıcı)|devril|takla|çığ\b|göçük|patla|saldır|darp|tehdit|hırsız|polis\b|polisler|jandarma|cenaze|şehit|deprem|intihar|taciz|istismar|dolandır|kayıp|boğul|zehirlen|mahkeme|dava)")
 _KONU = [(re.compile(r"\belektrik|su kesinti|doğalgaz|\bkesinti"), ["SİZİN MAHALLEDE", "DURUM NE?"]),
          (re.compile(r"\bkar\b|kar yağışı|\btipi|buzlanma|\bbuz\b|yol kapa|\byollar|trafiğe kapa|ulaşıma kapa"), ["SİZİN YOLDA", "DURUM NE?"]),
          (re.compile(r"kayserispor|\btransfer|\bmaç|teknik direktör|\blig"), ["SİZCE SEZON", "NASIL GEÇER?"]),
@@ -58,7 +58,8 @@ _KONU = [(re.compile(r"\belektrik|su kesinti|doğalgaz|\bkesinti"), ["SİZİN MA
 
 def soru(k):
     """Yorum sorusu (2 satır) ya da None."""
-    metin = _sade(" ".join(str(k.get(a, "")) for a in ("ust", "vurgu", "baslik", "ozet")))
+    metin = _sade(" ".join([str(k.get(a, "")) for a in ("ust", "vurgu", "baslik", "ozet", "ses")]
+                           + [str(v) for m in k.get("maddeler") or [] for v in m.values()]))
     if _AGIR.search(metin):
         return None
     return next((s for d, s in _KONU if d.search(metin)), ["SİZ NE", "DÜŞÜNÜYORSUNUZ?"])
@@ -267,8 +268,10 @@ def kapanis(k, p, t):
     c = ImageDraw.Draw(kat)
     c.rounded_rectangle([70, 560, 1010, 1060], 70, fill=LACI)
     c.polygon([(220, 1050), (360, 1050), (200, 1170)], fill=LACI)
-    for i, satir in enumerate(s or ["GELİŞMELER İÇİN", "TAKİPTE KALIN"]):
-        yaz(c, (540, 720 + i * 180), satir, sig(satir, M9, 850, 110), BEYAZ)
+    satirlar = s or ["GELİŞMELER İÇİN", "TAKİPTE KALIN"]
+    f = min((sig(x, M9, 850, 110) for x in satirlar), key=lambda y: y.size)       # iki satır aynı boyda
+    for i, satir in enumerate(satirlar):
+        yaz(c, (540, 720 + i * 180), satir, f, BEYAZ)
     olcekli(img, kat, .7 + .3 * zipla(p * 3), 540, 830)
     d = ImageDraw.Draw(img, "RGBA")
     d.rounded_rectangle([290, 1190, 1010, 1340], 70, fill=AL)

@@ -25,11 +25,6 @@ jobs:
           path: kayseri_gecmis.json
           key: kayseri-${{ github.run_id }}
           restore-keys: kayseri-
-      - env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          MODE: flash
-        run: python -u -m kayseri.kural
       - env: {MODE: flash}
         run: python -u -m kayseri.ornek
       - name: Örneği ayrı dala koy
