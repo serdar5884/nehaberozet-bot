@@ -275,7 +275,7 @@ def main():
     if len(bugun) >= GUNLUK_SINIR:
         return print(f"[kayseri] bugünkü sınır doldu ({GUNLUK_SINIR})")
     try:
-        k, olay = sec(simdi, int(os.getenv("KAYSERI_SAAT") or (13 if simdi.hour < 12 else 7)), gecmis,      # sabah geceyi de kapsar
+        k, olay = sec(simdi, int(os.getenv("KAYSERI_SAAT") or (17 if simdi.hour < 12 else 7)), gecmis,      # sabah geceyi de kapsar
                        yedek=simdi.hour < 12 and not bugun)
     except gemini.SinirDoldu as e:
         return print(f"[kayseri] Gemini cevap vermedi, bu tarama atlandı: {e}")
