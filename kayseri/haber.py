@@ -273,10 +273,18 @@ def main():
     etiket = "SON DAKİKA" if simdi - olay["ilk"] <= datetime.timedelta(hours=SON_DAKIKA_SAAT) else "KAYSERİ GÜNDEMİ"
     if etiket == "SON DAKİKA":
         k["ses"] = "Son dakika! " + k["ses"]
-    from kayseri import foto, video
+    from kayseri import foto, kar_ekrani, video
     k["fotolar"] = foto.bul(k, olay)
-    v, kapak = video.uret(k, f"{CIKTI}/kayseri.mp4", etiket)
+    try:
+        with open("kayseri/ayar.json", encoding="utf-8") as f:
+            kirmizi = json.load(f).get("tasarim") == "kirmizi"
+    except (OSError, ValueError):
+        kirmizi = False
+    tasarim = video if kirmizi else kar_ekrani
+    v, kapak = tasarim.uret(k, f"{CIKTI}/kayseri.mp4", etiket)
     metin = aciklama(k, olay, etiket)
+    if not kirmizi:
+        metin = kar_ekrani.soru_ekle(metin, k)
     print("---- açıklama ----\n" + metin)
     with open(f"{CIKTI}/aciklama.txt", "w", encoding="utf-8") as f:
         f.write(metin)
