@@ -151,6 +151,8 @@ def kod_denetimi(k, olay, simdi):
         return ["tarih okunamadı"]
     if not (simdi.date() - datetime.timedelta(days=1) <= k["tarih"] <= simdi.date() + datetime.timedelta(days=2)):
         s.append(f"olay tarihi yakın değil: {k['tarih']}")
+    if isinstance(k.get("yaprak"), list):           # yazım örneğindeki "/" işareti tarih yaprağına aynen yazılmasın
+        k["yaprak"] = [" ".join(str(x).replace("/", " ").split()) for x in k["yaprak"]]
     for m in k.get("maddeler") or []:
         for a in ("ust", "vurgu", "alt"):
             m[a] = str(m.get(a) or "").strip(" .,;:-")
