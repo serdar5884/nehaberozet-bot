@@ -152,8 +152,9 @@ def _ust(img, no, adet):
 class Sahne:
     """Bir haberin tam ekran sahnesi; sahne(i) i. kareyi verir, son() bitmiş kareyi (kapak) verir."""
 
-    def __init__(self, k, no, adet, kare):
+    def __init__(self, k, no, adet, kare, hazir=False):
         self.kare = max(1, kare)
+        self.hazir = hazir          # ilk sahne: manşet ilk karede tam görünsün (akışta boş kare görünmesin)
         foto = k.get("_foto")
         self.foto, self.arka, self.zum = None, None, False
         if foto is not None:
@@ -198,7 +199,7 @@ class Sahne:
     def __call__(self, i, bitmis=False):
         img = self._zemin(i)
         img.alpha_composite(self.ust)
-        t = 99 if bitmis else i
+        t = 99 if bitmis or self.hazir else i
         _koy(img, self.etiket, W / 2, 900, _pop((t - 2) / 8), _ease((t - 2) / 5))
         for j, (r, cx, cy) in enumerate(self.kelimeler):
             tt = (t - 8 - j * ADIM) / BUYU

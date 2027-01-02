@@ -111,19 +111,15 @@ def uret(bot, liste, out, kanca="", soru=""):
     # açılış "SON DAKİKA!" yalnız ilk haber gerçekten son dakikaysa; değilse aynı tasarımda "FLAŞ HABER!"
     son = bool(liste[0].get("sondakika"))
     etiket, ses0 = ("SON DAKİKA!", "Son dakika!") if son else ("FLAŞ HABER!", "Flaş haberler!")
-    soru = yeni.soru_temiz(soru) if YENI else ""
-    if YENI:
-        soru = soru or "Bugün ne oldu?"
-        ses0 = soru
-    sesler = bot.seslendir([ses0] + [k["baslik"] for k in liste] + [SON_SES])
+    # yeni tasarım açılış sahnesiz: video doğrudan ilk haberle başlar (soru girişi 2 Oca'da Serdar'ın isteğiyle kalktı)
+    bas_ac = 0 if YENI else 1
+    sesler = bot.seslendir([ses0][:bas_ac] + [k["baslik"] for k in liste] + [SON_SES])
     sure = [bot.okuma_suresi(k["baslik"], 3.2, 5.0) for k in liste]
     if sesler:
-        sure = [max(s, d + .75) for s, (_, d) in zip(sure, sesler[1:-1])]
+        sure = [max(s, d + .75) for s, (_, d) in zip(sure, sesler[bas_ac:-1])]
     ac = max(1.5, sesler[0][1] + .35) if sesler else 1.5
-    if YENI:                                  # soru + fotoğrafın açılışı + cevap kutusu görünsün
-        ac = max(3.2, ac + 1.6)
     kap = sesler[-1][1] + .9 if sesler else 3.5
-    sureler = [round(s * FPS) for s in [ac] + sure + [kap]]
+    sureler = [round(s * FPS) for s in [ac][:bas_ac] + sure + [kap]]
     toplam = sum(sureler) / FPS
     muzik, filtre = bot._ses(toplam)
     cmd = [bot._ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-framerate", str(FPS), "-i", "-"] + muzik
@@ -145,13 +141,11 @@ def uret(bot, liste, out, kanca="", soru=""):
     isikli = [] if YENI else [kart.acilis(etiket, kanca, _bugun(), adet, q) for q in (1.0, .72, .42, .15, .42, .72)]
     onceki = None
     try:
-        for s, n in enumerate(sureler):
-            if s == 0 and YENI:
-                sahne = yeni.Acilis(soru, kanca or liste[0]["baslik"], liste[0], n)
-            elif s == 0:
+        for s, n in enumerate(sureler, 1 - bas_ac):
+            if s == 0:
                 sahne = lambda i: isikli[(i // 3) % 6]                       # tepe lambası yanıp söner
             elif s <= adet and YENI:
-                sahne = yeni.Sahne(liste[s - 1], s, adet, n)
+                sahne = yeni.Sahne(liste[s - 1], s, adet, n, hazir=(s == 1))
             elif s <= adet:
                 sahne = _Haber(liste[s - 1], s, adet, n)
             else:
