@@ -214,14 +214,14 @@ def d_taban(t, ust=True, alt=True):
         x, y = r.uniform(-200, W), r.uniform(0, H)
         d.line([(x, y), (x + 320, y - 90)], fill=(226, 16, 32, 55), width=4)
     if ust:
-        bant(img, 150, 5, t, "KAYSERİ SON DAKİKA", BEYAZ, AL, 220)
+        bant(img, 150, 5, t, "KAYSERİ GÜNCEL HABER", BEYAZ, AL, 220)
     if alt:
-        bant(img, 1740, -5, t, "KAYSERİ SON DAKİKA", AL, BEYAZ, -220)
+        bant(img, 1740, -5, t, "KAYSERİ GÜNCEL HABER", AL, BEYAZ, -220)
     return img
 
 
 def d_imza(img):
-    ImageDraw.Draw(img).text((540, 1575), kart.SAYFA, font=F(BEBAS, 56), fill=BEYAZ, anchor="mm")
+    ImageDraw.Draw(img).text((540, 1600), kart.SAYFA, font=F(BEBAS, 56), fill=BEYAZ, anchor="mm")
 
 
 def d_manset(k, etiket, p, t):
@@ -255,12 +255,12 @@ def d_bilgiler(k, adim, p, t):
     for i, m in enumerate(k["maddeler"][:adim]):
         q = 1 if i < adim - 1 else yumusak(p)
         x = (1 - q) * (-1200 if i % 2 == 0 else 1200)
-        L, f = bol(madde(m), BEBAS, 820, 100, 3)
-        yuk = len(L) * f.size * 1.06 + 74
+        L, f = bol(madde(m), BEBAS, 820, 90, 3)
+        yuk = len(L) * f.size * 1.06 + 66
         d.rectangle([104 + x, y + 18, 1018 + x, y + yuk + 18], fill=AL)
         d.rectangle([80 + x, y, 994 + x, y + yuk], fill=BEYAZ)
-        satirlar_yaz(d, L, f, y + 40, SIYAH, x=540 + x, aralik=1.06)
-        y += yuk + 52
+        satirlar_yaz(d, L, f, y + 36, SIYAH, x=540 + x, aralik=1.06)
+        y += yuk + 44
     d_imza(img)
     return img
 
