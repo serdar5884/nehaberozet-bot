@@ -282,9 +282,14 @@ def kapanis(k, p, t):
 
 
 # ---------------------------------------------------------------- video
-def uret(k, out, etiket="SON DAKİKA"):
-    """video.uret ile aynı sözleşme: mp4 + yanında _kapak.jpg. Dönüş: (video, kapak)."""
+def uret(k, out, etiket="SON DAKİKA", cizim=None):
+    """video.uret ile aynı sözleşme: mp4 + yanında _kapak.jpg. Dönüş: (video, kapak).
+    cizim: sahneleri çizen modül (ör. siren); verilmezse kar ekranı."""
+    import sys
+
     import bot
+    c = cizim or sys.modules[__name__]
+    manset, foto_sahne, bilgiler, kapanis = c.manset, c.foto_sahne, c.bilgiler, c.kapanis
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     s = soru(k)
     son = f"{_cumle(s)} Yoruma yazın." if s else "Haberin detayları açıklamada. Gelişmeler için takipte kalın."
@@ -333,5 +338,5 @@ def uret(k, out, etiket="SON DAKİKA"):
     p.stdin.close()
     if p.wait():
         raise RuntimeError("video birleştirilemedi")
-    print(f"[kayseri] video hazır (kar ekranı): {toplam:.1f} sn, {os.path.getsize(out) // 1024} KB, ses {'var' if sesler else 'yok'}")
+    print(f"[kayseri] video hazır ({c.__name__.split('.')[-1]}): {toplam:.1f} sn, {os.path.getsize(out) // 1024} KB, ses {'var' if sesler else 'yok'}")
     return out, kapak
