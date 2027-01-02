@@ -21,9 +21,9 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: python ses_coz.py
       - env: {MODE: flash, PYTHONPATH: .}
-        run: python -u tasarim/kirmizi_beyaz.py
+        run: python -u tasarim/kirmizi_siyah.py
       - name: Örnekleri ayrı dala koy
         run: |
           git config user.name deneme && git config user.email deneme@users.noreply.github.com
-          git checkout -q --orphan cikti && git rm -rfq . && git add -f _kayseri/kb*.mp4
-          git commit -qm "Kırmızı beyaz örnekler" && git push -qf origin cikti:kayseri-kirmizi-beyaz-cikti
+          git checkout -q --orphan cikti && git rm -rfq . && git add -f _kayseri/ks*.mp4
+          git commit -qm "Kırmızı siyah örnekler" && git push -qf origin cikti:kayseri-kirmizi-siyah-cikti
